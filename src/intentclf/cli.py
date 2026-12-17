@@ -1,0 +1,95 @@
+import argparse
+import json
+import logging
+
+from intentclf.config import DEFAULT_MODEL_DIR, TrainConfig, load_config
+
+# torch/transformers are imported inside the handlers so `intentclf --help` stays instant.
+
+
+def _train(args: argparse.Namespace) -> None:
+    from intentclf.train import train
+
+    summary = train(load_config(args.config))
+    print(json.dumps(summary, indent=2))
+
+
+def _evaluate(args: argparse.Namespace) -> None:
+    from intentclf.evaluate import evaluate_model
+
+    metrics = evaluate_model(args.model_dir, args.out, batch_size=args.batch_size)
+    print(f"accuracy={metrics['accuracy']:.4f} macro_f1={metrics['macro_f1']:.4f} -> {args.out}")
+
+
+def _baseline(args: argparse.Namespace) -> None:
+    from intentclf.baseline import run_baseline
+
+    config = load_config(args.config) if args.config else TrainConfig()
+    metrics = run_baseline(config, args.out)
+    print(
+        f"alpha={metrics['alpha']:g} accuracy={metrics['accuracy']:.4f} "
+        f"macro_f1={metrics['macro_f1']:.4f} -> {args.out}"
+    )
+
+
+def _predict(args: argparse.Namespace) -> None:
+    from intentclf.predict import IntentPredictor
+
+    predictor = IntentPredictor(args.model_dir)
+    results = predictor.predict(args.texts, top_k=args.top_k)
+    for text, scores in zip(args.texts, results, strict=True):
+        print(text)
+        for s in scores:
+            print(f"  {s.score:.3f}  {s.intent}")
+
+
+def _serve(args: argparse.Namespace) -> None:
+    import uvicorn
+
+    from intentclf.api import create_app
+
+    uvicorn.run(create_app(args.model_dir), host=args.host, port=args.port)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="intentclf", description="BANKING77 intent classifier")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("train", help="fine-tune a transformer")
+    p.add_argument("--config", required=True, help="YAML config, e.g. configs/distilbert.yaml")
+    p.set_defaults(func=_train)
+
+    p = sub.add_parser("evaluate", help="score a trained model on the test set")
+    p.add_argument("--model-dir", default=DEFAULT_MODEL_DIR)
+    p.add_argument("--out", default="reports/distilbert")
+    p.add_argument("--batch-size", type=int, default=64)
+    p.set_defaults(func=_evaluate)
+
+    p = sub.add_parser("baseline", help="TF-IDF + logistic regression baseline")
+    p.add_argument("--config", help="reuse seed / val_fraction / subset_size from a train config")
+    p.add_argument("--out", default="reports/baseline")
+    p.set_defaults(func=_baseline)
+
+    p = sub.add_parser("predict", help="top-k intents for one or more texts")
+    p.add_argument("texts", nargs="+")
+    p.add_argument("--model-dir", default=DEFAULT_MODEL_DIR)
+    p.add_argument("--top-k", type=int, default=3)
+    p.set_defaults(func=_predict)
+
+    p = sub.add_parser("serve", help="run the FastAPI service")
+    p.add_argument("--model-dir", default=DEFAULT_MODEL_DIR)
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    p.set_defaults(func=_serve)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
+    logging.getLogger("intentclf").setLevel(logging.INFO)
+    args = build_parser().parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
