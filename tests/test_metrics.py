@@ -1,0 +1,49 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from intentclf.metrics import classification_metrics, most_confused_pairs
+from intentclf.report import write_report
+
+
+def test_classification_metrics() -> None:
+    metrics = classification_metrics([0, 0, 1, 1], [0, 1, 1, 1])
+    assert metrics["accuracy"] == pytest.approx(0.75)
+    # class 0: P=1, R=0.5, F1=2/3; class 1: P=2/3, R=1, F1=0.8
+    assert metrics["macro_f1"] == pytest.approx((2 / 3 + 0.8) / 2)
+
+
+def test_most_confused_pairs_ignores_diagonal_and_sorts() -> None:
+    cm = np.array([[50, 3, 0], [7, 40, 1], [0, 0, 60]])
+    pairs = most_confused_pairs(cm, ["a", "b", "c"], k=5)
+    assert pairs == [
+        {"true": "b", "predicted": "a", "count": 7},
+        {"true": "a", "predicted": "b", "count": 3},
+        {"true": "b", "predicted": "c", "count": 1},
+    ]
+
+
+def test_most_confused_pairs_respects_k() -> None:
+    cm = np.ones((4, 4), dtype=int)
+    assert len(most_confused_pairs(cm, list("abcd"), k=2)) == 2
+
+
+def test_write_report_creates_files(tmp_path: Path) -> None:
+    labels = ["a", "b", "c"]
+    y_true = [0, 0, 1, 1, 2, 2]
+    y_pred = [0, 1, 1, 1, 2, 0]
+    metrics = write_report(y_true, y_pred, labels, tmp_path, model_name="toy", extra={"alpha": 1.0})
+
+    assert {p.name for p in tmp_path.iterdir()} == {
+        "metrics.json",
+        "report.md",
+        "confusion_matrix.png",
+    }
+    saved = json.loads((tmp_path / "metrics.json").read_text(encoding="utf-8"))
+    assert saved["accuracy"] == pytest.approx(4 / 6)
+    assert saved["alpha"] == 1.0
+    assert set(saved["per_class"]) == set(labels)
+    assert metrics["most_confused"][0]["count"] == 1
+    assert "| a | b | 1 |" in (tmp_path / "report.md").read_text(encoding="utf-8")
