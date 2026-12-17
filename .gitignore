@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Environments
+.venv/
+venv/
+.env
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Training outputs and weights (reports/ is committed on purpose)
+models/
+outputs/
+checkpoints/
+runs/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.joblib
+
+# Datasets
+data/
+*.parquet
+*.arrow
+*.csv
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

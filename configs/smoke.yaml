@@ -1,0 +1,12 @@
+# End-to-end check of train -> evaluate -> predict on a laptop CPU in about a minute.
+# BERT-Tiny (2 layers, 128 hidden, 4.4M params) for one epoch on a 2k-example subset:
+# the scores only show that the pipeline runs, not what the approach can do.
+model_name: google/bert_uncased_L-2_H-128_A-2
+max_length: 64
+learning_rate: 5.0e-4   # tiny models need a much higher LR than DistilBERT
+epochs: 1
+batch_size: 32
+val_fraction: 0.1
+seed: 42
+subset_size: 2000
+output_dir: models/smoke-bert-tiny

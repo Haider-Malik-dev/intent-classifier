@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "intentclf"
+version = "0.1.0"
+description = "Banking intent classification: fine-tuned DistilBERT vs. a TF-IDF baseline, served with FastAPI"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Haider Malik" }]
+requires-python = ">=3.12"
+dependencies = [
+    "torch>=2.4",
+    "transformers>=5.27",
+    "accelerate>=1.0",
+    "datasets>=4.0",
+    "scikit-learn>=1.10",
+    "numpy>=2.0",
+    "matplotlib>=3.8",
+    "pyyaml>=6.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6", "httpx>=0.27"]
+
+[project.scripts]
+intentclf = "intentclf.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not network'"
+markers = ["network: needs the Hugging Face Hub (dataset or model download)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
