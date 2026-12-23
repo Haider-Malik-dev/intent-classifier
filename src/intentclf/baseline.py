@@ -1,13 +1,15 @@
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
-from sklearn.pipeline import Pipeline, make_pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline, make_pipeline
+from sklearn.svm import LinearSVC
 
 from intentclf.config import TrainConfig
 from intentclf.data import Split, load_banking77, train_val_split
@@ -17,51 +19,143 @@ logger = logging.getLogger(__name__)
 
 # Inverse regularisation strength grid; alpha = 1/C in scikit-learn >= 1.10.
 ALPHA_GRID = (1.0, 0.1, 0.01, 0.001)
+# LinearSVC still takes C (larger C = weaker regularisation).
+C_GRID = (0.01, 0.1, 1.0, 10.0)
 
 
-def build_baseline(alpha: float = 0.1) -> Pipeline:
-    return make_pipeline(
-        TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True),
-        LogisticRegression(alpha=alpha, max_iter=2000),
+def word_features() -> TfidfVectorizer:
+    return TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
+
+
+def word_char_features() -> FeatureUnion:
+    # Character n-grams inside word boundaries catch inflections and typos that word
+    # n-grams treat as unrelated tokens ("verify" / "verified" / "verifying").
+    # min_df=2 drops n-grams seen in only one training message, which are mostly noise.
+    return FeatureUnion(
+        [
+            ("word", word_features()),
+            (
+                "char",
+                TfidfVectorizer(
+                    analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True, min_df=2
+                ),
+            ),
+        ]
     )
 
 
+def build_baseline(alpha: float = 0.1) -> Pipeline:
+    return make_pipeline(word_features(), LogisticRegression(alpha=alpha, max_iter=2000))
+
+
+def build_word_char_logreg(alpha: float = 0.1) -> Pipeline:
+    return make_pipeline(word_char_features(), LogisticRegression(alpha=alpha, max_iter=2000))
+
+
+def build_word_char_svm(c: float = 1.0) -> Pipeline:
+    return make_pipeline(word_char_features(), LinearSVC(C=c))
+
+
+@dataclass(frozen=True)
+class BaselineSpec:
+    """One classical model family and the regularisation grid searched on validation."""
+
+    name: str
+    description: str
+    param: str
+    grid: tuple[float, ...]
+    build: Callable[[float], Pipeline]
+    report_dir: str
+
+
+BASELINES: dict[str, BaselineSpec] = {
+    spec.name: spec
+    for spec in (
+        BaselineSpec(
+            name="tfidf-logreg",
+            description="TF-IDF word 1-2 grams + logistic regression",
+            param="alpha",
+            grid=ALPHA_GRID,
+            build=build_baseline,
+            report_dir="reports/baseline",
+        ),
+        BaselineSpec(
+            name="tfidf-wordchar-logreg",
+            description="TF-IDF word 1-2 grams + char 2-5 grams + logistic regression",
+            param="alpha",
+            grid=ALPHA_GRID,
+            build=build_word_char_logreg,
+            report_dir="reports/tfidf-wordchar-logreg",
+        ),
+        BaselineSpec(
+            name="tfidf-wordchar-svm",
+            description="TF-IDF word 1-2 grams + char 2-5 grams + linear SVM",
+            param="C",
+            grid=C_GRID,
+            build=build_word_char_svm,
+            report_dir="reports/tfidf-wordchar-svm",
+        ),
+    )
+}
+DEFAULT_BASELINE = "tfidf-logreg"
+
+
+@dataclass
+class BaselineFit:
+    model: Pipeline
+    param: str
+    best: float
+    val_scores: dict[float, float]
+
+
 def fit_baseline(
-    train: Split, val: Split, alpha_grid: Sequence[float] = ALPHA_GRID
-) -> tuple[Pipeline, dict[float, float]]:
-    """Fit one model per alpha and keep the best by validation macro-F1."""
+    train: Split,
+    val: Split,
+    kind: str = DEFAULT_BASELINE,
+    grid: Sequence[float] | None = None,
+) -> BaselineFit:
+    """Fit one model per grid value and keep the best by validation macro-F1."""
+    spec = BASELINES[kind]
     models: dict[float, Pipeline] = {}
     val_scores: dict[float, float] = {}
-    for alpha in alpha_grid:
-        models[alpha] = build_baseline(alpha).fit(train.texts, train.labels)
-        val_pred = models[alpha].predict(val.texts)
-        val_scores[alpha] = float(f1_score(val.labels, val_pred, average="macro", zero_division=0))
-        logger.info("alpha=%g val macro-F1=%.4f", alpha, val_scores[alpha])
-    best = max(val_scores, key=lambda a: val_scores[a])
-    return models[best], val_scores
+    for value in grid or spec.grid:
+        models[value] = spec.build(value).fit(train.texts, train.labels)
+        val_pred = models[value].predict(val.texts)
+        val_scores[value] = float(f1_score(val.labels, val_pred, average="macro", zero_division=0))
+        logger.info("%s %s=%g val macro-F1=%.4f", kind, spec.param, value, val_scores[value])
+    best = max(val_scores, key=lambda v: val_scores[v])
+    return BaselineFit(models[best], spec.param, best, val_scores)
 
 
-def run_baseline(config: TrainConfig, report_dir: str | Path) -> dict[str, Any]:
+def run_baseline(
+    config: TrainConfig, report_dir: str | Path | None = None, kind: str = DEFAULT_BASELINE
+) -> dict[str, Any]:
+    spec = BASELINES[kind]
     # Same seed, validation fraction and subset as the transformer run, so both models
     # see exactly the same training examples.
     data = load_banking77()
     train, val = train_val_split(data.train, config.val_fraction, config.seed, config.subset_size)
 
     start = time.perf_counter()
-    model, val_scores = fit_baseline(train, val)
+    fit = fit_baseline(train, val, kind)
     fit_time = time.perf_counter() - start
 
-    best_alpha = model.named_steps["logisticregression"].alpha
     return write_report(
         data.test.labels,
-        model.predict(data.test.texts).tolist(),
+        fit.model.predict(data.test.texts).tolist(),
         data.label_names,
-        report_dir,
-        model_name="tfidf-logreg",
+        report_dir or spec.report_dir,
+        model_name=spec.name,
         extra={
-            "alpha": best_alpha,
-            "val_macro_f1_by_alpha": {str(a): round(s, 4) for a, s in val_scores.items()},
+            "description": spec.description,
+            "param": spec.param,
+            spec.param: fit.best,
+            f"val_macro_f1_by_{spec.param}": {
+                str(v): round(s, 4) for v, s in fit.val_scores.items()
+            },
+            "val_macro_f1": round(fit.val_scores[fit.best], 4),
             "train_examples": len(train),
             "fit_time_s": round(fit_time, 1),
+            "grid_size": len(fit.val_scores),
         },
     )
