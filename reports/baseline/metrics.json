@@ -3,6 +3,8 @@
   "n_test": 3080,
   "accuracy": 0.8886363636363637,
   "macro_f1": 0.8889469972423294,
+  "description": "TF-IDF word 1-2 grams + logistic regression",
+  "param": "alpha",
   "alpha": 0.01,
   "val_macro_f1_by_alpha": {
     "1.0": 0.8468,
@@ -10,8 +12,56 @@
     "0.01": 0.8815,
     "0.001": 0.8718
   },
+  "val_macro_f1": 0.8815,
   "train_examples": 9002,
-  "fit_time_s": 90.8,
+  "fit_time_s": 121.9,
+  "grid_size": 4,
+  "rejection": {
+    "score": "top softmax probability",
+    "chosen_target": 0.95,
+    "rows": [
+      {
+        "target_accuracy": null,
+        "threshold": null,
+        "val_coverage": 1.0,
+        "val_accuracy": 0.8861,
+        "test_coverage": 1.0,
+        "test_accuracy": 0.8886
+      },
+      {
+        "target_accuracy": 0.9,
+        "threshold": 0.1663,
+        "val_coverage": 0.983,
+        "val_accuracy": 0.9004,
+        "test_coverage": 0.9886,
+        "test_accuracy": 0.8972
+      },
+      {
+        "target_accuracy": 0.95,
+        "threshold": 0.5768,
+        "val_coverage": 0.8601,
+        "val_accuracy": 0.9501,
+        "test_coverage": 0.8623,
+        "test_accuracy": 0.9492
+      },
+      {
+        "target_accuracy": 0.97,
+        "threshold": 0.777,
+        "val_coverage": 0.7572,
+        "val_accuracy": 0.971,
+        "test_coverage": 0.7607,
+        "test_accuracy": 0.9744
+      },
+      {
+        "target_accuracy": 0.99,
+        "threshold": 0.9462,
+        "val_coverage": 0.5514,
+        "val_accuracy": 0.9909,
+        "test_coverage": 0.5487,
+        "test_accuracy": 0.9917
+      }
+    ]
+  },
   "most_confused": [
     {
       "true": "verify_my_identity",
@@ -552,5 +602,247 @@
       "f1-score": 0.7894736842105263,
       "support": 40.0
     }
-  }
+  },
+  "confused_intent_pairs": [
+    {
+      "a": "top_up_failed",
+      "b": "top_up_reverted",
+      "a_as_b": 4,
+      "b_as_a": 5,
+      "total": 9,
+      "examples": [
+        {
+          "text": "My top-up showed as complete, but it's no longer there! What's going on here?",
+          "true": "top_up_reverted",
+          "predicted": "top_up_failed"
+        },
+        {
+          "text": "Hi, i don't know what's going on i've just paid for my top up twice by accident can you help me get a refund please.",
+          "true": "top_up_reverted",
+          "predicted": "top_up_failed"
+        },
+        {
+          "text": "The app wouldn't accept my top up.",
+          "true": "top_up_reverted",
+          "predicted": "top_up_failed"
+        }
+      ]
+    },
+    {
+      "a": "verify_my_identity",
+      "b": "why_verify_identity",
+      "a_as_b": 7,
+      "b_as_a": 2,
+      "total": 9,
+      "examples": [
+        {
+          "text": "What other methods are there to verify my identity?",
+          "true": "why_verify_identity",
+          "predicted": "verify_my_identity"
+        },
+        {
+          "text": "Do I need to verify my identity?",
+          "true": "why_verify_identity",
+          "predicted": "verify_my_identity"
+        },
+        {
+          "text": "What do you need to verify my identity?",
+          "true": "verify_my_identity",
+          "predicted": "why_verify_identity"
+        }
+      ]
+    },
+    {
+      "a": "balance_not_updated_after_bank_transfer",
+      "b": "transfer_not_received_by_recipient",
+      "a_as_b": 4,
+      "b_as_a": 4,
+      "total": 8,
+      "examples": [
+        {
+          "text": "The transfer I did hasn't arrived",
+          "true": "transfer_not_received_by_recipient",
+          "predicted": "balance_not_updated_after_bank_transfer"
+        },
+        {
+          "text": "how long do money transfers take?",
+          "true": "transfer_not_received_by_recipient",
+          "predicted": "balance_not_updated_after_bank_transfer"
+        },
+        {
+          "text": "I transferred some money but the receiver can't pick it up for some reason.",
+          "true": "transfer_not_received_by_recipient",
+          "predicted": "balance_not_updated_after_bank_transfer"
+        }
+      ]
+    },
+    {
+      "a": "card_payment_wrong_exchange_rate",
+      "b": "wrong_exchange_rate_for_cash_withdrawal",
+      "a_as_b": 2,
+      "b_as_a": 5,
+      "total": 7,
+      "examples": [
+        {
+          "text": "The exchange rate seems off on this transaction",
+          "true": "card_payment_wrong_exchange_rate",
+          "predicted": "wrong_exchange_rate_for_cash_withdrawal"
+        },
+        {
+          "text": "How can I check the exchange rate applied to my transaction?",
+          "true": "card_payment_wrong_exchange_rate",
+          "predicted": "wrong_exchange_rate_for_cash_withdrawal"
+        },
+        {
+          "text": "Can you look to make sure the exchange rate is correct",
+          "true": "wrong_exchange_rate_for_cash_withdrawal",
+          "predicted": "card_payment_wrong_exchange_rate"
+        }
+      ]
+    },
+    {
+      "a": "unable_to_verify_identity",
+      "b": "verify_my_identity",
+      "a_as_b": 6,
+      "b_as_a": 1,
+      "total": 7,
+      "examples": [
+        {
+          "text": "I can't verify my ID.",
+          "true": "unable_to_verify_identity",
+          "predicted": "verify_my_identity"
+        },
+        {
+          "text": "I can't verify my identity.",
+          "true": "unable_to_verify_identity",
+          "predicted": "verify_my_identity"
+        },
+        {
+          "text": "What do i need to verify my id?",
+          "true": "unable_to_verify_identity",
+          "predicted": "verify_my_identity"
+        }
+      ]
+    },
+    {
+      "a": "card_acceptance",
+      "b": "card_not_working",
+      "a_as_b": 6,
+      "b_as_a": 0,
+      "total": 6,
+      "examples": [
+        {
+          "text": "I am traveling to Germany, Will I be able to use my card there?",
+          "true": "card_acceptance",
+          "predicted": "card_not_working"
+        },
+        {
+          "text": "Where should my card work?",
+          "true": "card_acceptance",
+          "predicted": "card_not_working"
+        },
+        {
+          "text": "Can I make online purchases with my card?",
+          "true": "card_acceptance",
+          "predicted": "card_not_working"
+        }
+      ]
+    },
+    {
+      "a": "get_physical_card",
+      "b": "pin_blocked",
+      "a_as_b": 2,
+      "b_as_a": 4,
+      "total": 6,
+      "examples": [
+        {
+          "text": "Where can I view my PIN?",
+          "true": "pin_blocked",
+          "predicted": "get_physical_card"
+        },
+        {
+          "text": "Will you reinstate my PIN?",
+          "true": "pin_blocked",
+          "predicted": "get_physical_card"
+        },
+        {
+          "text": "Can I reactivate my PIN?",
+          "true": "pin_blocked",
+          "predicted": "get_physical_card"
+        }
+      ]
+    },
+    {
+      "a": "getting_virtual_card",
+      "b": "virtual_card_not_working",
+      "a_as_b": 0,
+      "b_as_a": 6,
+      "total": 6,
+      "examples": [
+        {
+          "text": "Why is my virtual card is being declined?",
+          "true": "virtual_card_not_working",
+          "predicted": "getting_virtual_card"
+        },
+        {
+          "text": "Why was my virtual card declined when attempting to setup automatic billing?",
+          "true": "virtual_card_not_working",
+          "predicted": "getting_virtual_card"
+        },
+        {
+          "text": "I cannot make transactions with my virtual card.",
+          "true": "virtual_card_not_working",
+          "predicted": "getting_virtual_card"
+        }
+      ]
+    },
+    {
+      "a": "pending_top_up",
+      "b": "top_up_failed",
+      "a_as_b": 5,
+      "b_as_a": 1,
+      "total": 6,
+      "examples": [
+        {
+          "text": "My card was topped this morning but I can't see the funds. Why didn't it complete?",
+          "true": "pending_top_up",
+          "predicted": "top_up_failed"
+        },
+        {
+          "text": "I've already topped up, but I cannot see the funds being available. What happened?",
+          "true": "pending_top_up",
+          "predicted": "top_up_failed"
+        },
+        {
+          "text": "OMG!  I'm trying to load my card and it wont top up!  I desperately need the money either on my card or in my bank, where is it?",
+          "true": "pending_top_up",
+          "predicted": "top_up_failed"
+        }
+      ]
+    },
+    {
+      "a": "balance_not_updated_after_bank_transfer",
+      "b": "pending_transfer",
+      "a_as_b": 2,
+      "b_as_a": 3,
+      "total": 5,
+      "examples": [
+        {
+          "text": "Why is my transfer not done yet?",
+          "true": "pending_transfer",
+          "predicted": "balance_not_updated_after_bank_transfer"
+        },
+        {
+          "text": "Someone transferred money to me and it doesn't show",
+          "true": "pending_transfer",
+          "predicted": "balance_not_updated_after_bank_transfer"
+        },
+        {
+          "text": "Why is a money transfer not showing?",
+          "true": "pending_transfer",
+          "predicted": "balance_not_updated_after_bank_transfer"
+        }
+      ]
+    }
+  ]
 }

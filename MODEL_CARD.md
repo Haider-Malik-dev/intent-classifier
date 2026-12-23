@@ -4,7 +4,11 @@
 
 - Architecture: `distilbert-base-uncased` (66M parameters) with the standard
   sequence-classification head over 77 intents, fine-tuned end to end.
-- Reference baseline: TF-IDF (word 1-2 grams, sublinear TF) + multinomial logistic regression.
+- Reference baselines, all trained on the same split: TF-IDF (word 1-2 grams, sublinear TF)
+  + multinomial logistic regression; the same with character 2-5 grams added; and a linear
+  SVM on the word + character features.
+- Small transformer reference: BERT-Tiny (`google/bert_uncased_L-2_H-128_A-2`, 4.4M
+  parameters) fine-tuned with the same code, config `configs/bert-tiny.yaml`.
 - Code: this repository. Training config: `configs/distilbert.yaml`.
 
 ## Intended use
@@ -13,7 +17,8 @@ Routing English-language customer-support messages for a retail bank to one of 7
 predefined intents (card issues, transfers, top-ups, exchange rates, identity checks,
 ...), for example to pick a help-centre article or a support queue. The output is a
 ranked list of intents with softmax scores, meant to sit behind a confidence threshold
-and a human fallback.
+and a human fallback. The evaluation below shows how such a threshold behaves for the
+best baseline.
 
 Not intended for:
 
@@ -52,7 +57,9 @@ From `configs/distilbert.yaml`:
 | Seed | 42 (data split and training) |
 
 Estimated cost on the development laptop (Intel Core i5-4300M, CPU only): roughly 40
-minutes for the full run, extrapolated from timed training steps. A GPU is recommended.
+minutes for the full run, extrapolated from timed training steps. For comparison, the
+BERT-Tiny config (same settings except learning rate 5e-4, up to 20 epochs, patience 3)
+took 712.2 s of training on that laptop. A GPU is recommended.
 The code path was verified end to end with a 2-layer BERT-Tiny
 (`google/bert_uncased_L-2_H-128_A-2`) on a 2,000-example subset for one epoch.
 
@@ -62,27 +69,47 @@ The code path was verified end to end with a 2-layer BERT-Tiny
 metrics in this card.** Run `intentclf evaluate` after training and fill this section from
 `reports/distilbert/metrics.json`.
 
-Measured so far, on the full 3,080-utterance test set:
+Measured so far, on the full 3,080-utterance test set. Regularisation (and for BERT-Tiny,
+the checkpoint) was chosen on validation macro-F1:
 
-| Model | Test accuracy | Test macro-F1 |
-|---|---:|---:|
-| TF-IDF + logistic regression (reference baseline) | 0.8886 | 0.8889 |
-| BERT-Tiny smoke run (1 epoch on 1,800 examples; pipeline check only) | 0.1091 | 0.0844 |
+| Model | Val macro-F1 | Test accuracy | Test macro-F1 |
+|---|---:|---:|---:|
+| TF-IDF word n-grams + logistic regression | 0.8815 | 0.8886 | 0.8889 |
+| TF-IDF word + char n-grams + logistic regression (best on validation) | 0.9007 | 0.9088 | 0.9089 |
+| TF-IDF word + char n-grams + linear SVM | 0.8954 | 0.9117 | 0.9118 |
+| BERT-Tiny, full training split, best of 20 epochs | 0.8997 | 0.9026 | 0.9025 |
+| BERT-Tiny smoke run (1 epoch on 1,800 examples; pipeline check only) | 0.0796 | 0.1091 | 0.0844 |
+
+Low-confidence rejection for the model that was best on validation (word + char logistic
+regression): a threshold of 0.578 on the top probability, chosen on validation for 95%
+accuracy on the messages kept, routed 91.0% of test messages automatically with 95.3%
+accuracy and sent 9.0% to a person. Thresholds for 90%, 97% and 99% targets are in the
+README and in `reports/tfidf-wordchar-logreg/report.md`.
 
 Metrics reported per run: accuracy, macro-F1, per-intent precision/recall/F1, a
-row-normalised confusion matrix and the 15 most confused intent pairs (see `reports/`).
-Macro-F1 is the primary metric because it weights all 77 intents equally.
+row-normalised confusion matrix, the 15 most confused intent pairs, the 10 most confused
+pairs counting both directions with example messages (`confused_pairs.md`) and, where a
+validation split is available, the rejection table (see `reports/`). Macro-F1 is the
+primary metric because it weights all 77 intents equally.
 
 ## Limitations
 
-- No out-of-scope detection. A message about the weather still gets a banking intent.
+- No out-of-scope detection. A message about the weather still gets a banking intent. The
+  low-confidence threshold was tuned and tested on in-scope messages only; it is not
+  evidence that off-topic messages would be caught.
 - Softmax scores are not calibrated. A score of 0.9 does not mean the model is right
-  90% of the time; calibrate (e.g. temperature scaling on the validation split) before
-  using a threshold.
+  90% of the time. The rejection threshold gets around this by being chosen for a target
+  accuracy on validation; anything that shows scores to people or compares them across
+  models should calibrate first (e.g. temperature scaling on the validation split).
 - Several intents are close paraphrases of each other by definition (for example
   `card_arrival` vs `card_delivery_estimate`, or the pending/failed transfer and top-up
-  intents). The confusion report in `reports/` lists the pairs that get mixed up most.
-- Results come from a single seed.
+  intents). For the best baseline the most confused pairs are `top_up_failed` /
+  `top_up_reverted` and the two identity-verification pairs involving
+  `why_verify_identity`; `confused_pairs.md` in each report folder lists them with
+  example messages.
+- Results come from a single seed and a single validation split. The test-set gaps between
+  the word + character baselines and BERT-Tiny are 9 to 28 messages, which another seed
+  could reorder.
 - BANKING77 is clean, short, typed English. Real support traffic has longer messages,
   typos, code-switching and several questions in one message.
 

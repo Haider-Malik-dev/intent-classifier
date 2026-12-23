@@ -24,6 +24,18 @@
 | supported_cards_and_currencies | exchange_charge | 16 |
 | pin_blocked | activate_my_card | 16 |
 
+## Low-confidence rejection
+
+Confidence is the top softmax probability. Each threshold is the lowest one at which the validation messages kept reach the target accuracy; the test columns apply it unchanged. Coverage is the share of messages kept (the rest go to a person).
+
+| Target accuracy (val) | Threshold | Val coverage | Val accuracy | Test coverage | Test accuracy |
+|---|---:|---:|---:|---:|---:|
+| none (keep all) | - | 1.000 | 0.130 | 1.000 | 0.109 |
+| 0.90 | 0.024 | 0.015 | 1.000 | 0.015 | 0.711 |
+| **0.95 (chosen)** | 0.024 | 0.015 | 1.000 | 0.015 | 0.711 |
+| 0.97 | 0.024 | 0.015 | 1.000 | 0.015 | 0.711 |
+| 0.99 | 0.024 | 0.015 | 1.000 | 0.015 | 0.711 |
+
 ## Per-class results (worst F1 first)
 
 | Intent | Precision | Recall | F1 | Support |

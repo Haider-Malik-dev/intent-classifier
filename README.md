@@ -3,8 +3,10 @@
 Classifies banking customer-support messages into one of 77 intents
 (`card_arrival`, `lost_or_stolen_card`, `exchange_rate`, ...). The main model is
 `distilbert-base-uncased` fine-tuned on [BANKING77](https://huggingface.co/datasets/PolyAI/banking77).
-A TF-IDF + logistic regression baseline is trained on exactly the same split, so the
-two can be compared like for like. The trained model is served with FastAPI.
+Three classical TF-IDF baselines and a small BERT-Tiny fine-tune are trained on exactly
+the same split, so everything can be compared like for like. Messages the model is
+unsure about can be handed to a person using a confidence threshold chosen on the
+validation split. The trained model is served with FastAPI.
 
 ## Pipeline
 
@@ -15,16 +17,17 @@ flowchart LR
     T[BANKING77 test<br/>3,080 texts] --> E
     B --> D1[DistilBERT fine-tune<br/>HF Trainer]
     C -->|early stopping on macro-F1| D1
-    B --> D2[TF-IDF + LogReg]
+    B --> D2[TF-IDF baselines:<br/>LogReg, word+char LogReg, SVM]
     C -->|pick regularisation| D2
-    D1 --> E[evaluate: metrics.json,<br/>report.md, confusion_matrix.png]
+    C -->|pick rejection threshold| E
+    D1 --> E[evaluate: metrics.json, report.md,<br/>confused_pairs.md, confusion_matrix.png]
     D2 --> E
     D1 --> F[FastAPI /predict]
 ```
 
 The test set is only read when producing final numbers. Early stopping, checkpoint
-selection and the baseline's regularisation strength are all decided on the validation
-split.
+selection, the baselines' regularisation strength, the choice of model and the
+rejection threshold are all decided on the validation split.
 
 ## Quickstart
 
@@ -37,7 +40,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 38 tests, no downloads, a few seconds
+pytest                               # 59 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 
@@ -45,6 +48,8 @@ Everything goes through one command, `intentclf`:
 
 ```bash
 intentclf baseline --config configs/distilbert.yaml      # TF-IDF baseline -> reports/baseline/
+intentclf baseline --model tfidf-wordchar-logreg         # -> reports/tfidf-wordchar-logreg/
+intentclf baseline --model tfidf-wordchar-svm            # -> reports/tfidf-wordchar-svm/
 intentclf train --config configs/smoke.yaml              # BERT-Tiny, 1 epoch, 2k examples
 intentclf evaluate --model-dir models/smoke-bert-tiny --out reports/smoke-bert-tiny
 intentclf predict --model-dir models/smoke-bert-tiny "I still haven't received my card"
@@ -58,6 +63,9 @@ Hugging Face cache.
 ```bash
 intentclf train --config configs/distilbert.yaml
 intentclf evaluate --model-dir models/distilbert-banking77 --out reports/distilbert
+
+intentclf train --config configs/bert-tiny.yaml          # about 12 minutes on the laptop CPU
+intentclf evaluate --model-dir models/bert-tiny-banking77 --out reports/bert-tiny
 ```
 
 The config is a YAML file loaded into a dataclass (`src/intentclf/config.py`). Unknown
@@ -73,8 +81,11 @@ A training run writes to `output_dir`:
 - `train_summary.json`: config, validation scores, epochs completed, wall time, hardware
 
 `evaluate` (and `baseline`) write `metrics.json` (accuracy, macro-F1, per-class scores,
-the 15 most confused intent pairs), `report.md` (the same as tables) and a row-normalised
-`confusion_matrix.png`.
+the 15 most confused intent pairs, a low-confidence rejection table), `report.md` (the
+same as tables), `confused_pairs.md` (the 10 intent pairs mixed up most, counting both
+directions, with example test messages) and a row-normalised `confusion_matrix.png`.
+`evaluate` rebuilds the validation split from the model's `train_summary.json` to pick
+the rejection thresholds; without that file it skips the rejection table.
 
 **Hardware note.** The full DistilBERT run needs a GPU to be practical. I timed 28
 DistilBERT training steps (batch 32, max length 64) on the laptop used for this repo
@@ -83,7 +94,9 @@ running at the same time, so treat these as rough). A step took about 0.6 s plus
 0.12 s per padded token. That works out to about 29 minutes per epoch with random
 batches and about 12.5 minutes per epoch with the length-grouped batches the trainer
 uses, so roughly 40 minutes for 3 epochs plus validation. I have not run it on this
-machine. On Colab or any CUDA machine:
+machine. BERT-Tiny (4.4M parameters against DistilBERT's 66M) is small enough: its full
+run took 712.2 s of training for 20 epochs on the same laptop. On Colab or any CUDA
+machine:
 
 ```bash
 git clone <this repo> && cd intent-classifier
@@ -119,26 +132,100 @@ docker run --rm -p 8000:8000 -v "$PWD/models/distilbert-banking77:/model:ro" int
 ## Results
 
 Test set: the official BANKING77 test split, 3,080 utterances (40 per intent).
-All runs on the i5-4300M laptop described above, CPU only.
+All runs on the i5-4300M laptop described above, CPU only, with other programs running,
+so the times are rough.
 
-| Model | Train data | Test accuracy | Test macro-F1 | Time |
+| Model | Train data | Val macro-F1 | Test accuracy | Test macro-F1 | Time |
+|---|---|---:|---:|---:|---|
+| TF-IDF word 1-2 grams + logistic regression, alpha = 0.01 | 9,002 | 0.8815 | 0.8886 | 0.8889 | 121.9 s for 4 fits (alpha search) |
+| TF-IDF word 1-2 + char 2-5 grams + logistic regression, alpha = 0.01 | 9,002 | 0.9007 | 0.9088 | 0.9089 | 215.2 s for 4 fits (alpha search) |
+| TF-IDF word 1-2 + char 2-5 grams + linear SVM, C = 1 | 9,002 | 0.8954 | 0.9117 | 0.9118 | 42.9 s for 4 fits (C search) |
+| BERT-Tiny (`configs/bert-tiny.yaml`) | 9,002, 20 epochs | 0.8997 | 0.9026 | 0.9025 | 712.2 s training |
+| BERT-Tiny smoke run (`configs/smoke.yaml`) | 1,800, 1 epoch | 0.0796 | 0.1091 | 0.0844 | 5.8 s training |
+| DistilBERT (`configs/distilbert.yaml`) | 9,002 | not run | not run | not run | see hardware note |
+
+Each classical model's regularisation was picked on validation macro-F1:
+
+- word n-grams + logistic regression: alpha = 1, 0.1, 0.01, 0.001 gave 0.8468, 0.8772,
+  0.8815, 0.8718
+- word + char n-grams + logistic regression: alpha = 1, 0.1, 0.01, 0.001 gave 0.8621,
+  0.8929, 0.9007, 0.8961
+- word + char n-grams + linear SVM: C = 0.01, 0.1, 1, 10 gave 0.8101, 0.8656, 0.8954,
+  0.8932
+
+BERT-Tiny ran all 20 epochs (early stopping with patience 3 never triggered) and kept
+epoch 18, the best on validation macro-F1.
+
+Adding character 2-5 grams to the word n-grams is the biggest gain: with logistic
+regression, test errors drop from 343 to 281. The SVM on the same features does slightly
+better on test (272 errors) and fits five times faster, but it is worse on validation
+(0.8954 against 0.9007). Model choice follows validation everywhere in this repo, so the
+word + char logistic regression is the one used for the rejection and error analysis
+below. A gap of 9 test messages on a single split could go either way with another seed.
+
+BERT-Tiny, fine-tuned on the full training split in about 12 minutes on this CPU, lands
+between the word-only and word + char baselines (300 test errors). It is a 2-layer model,
+not a stand-in for DistilBERT, which still needs a GPU run. The smoke run only proves
+that train, evaluate, predict and serve work end to end.
+
+An earlier run of the word-only baseline took 91 s for the same four fits, with the same
+scores; the difference from 121.9 s here is load from other programs, not the code.
+
+### Low-confidence rejection
+
+A support team would let the model route the messages it is confident about and send
+the rest to a person. For the selected model (word + char logistic regression),
+confidence is the top softmax probability. For each target accuracy, the threshold is
+the lowest confidence at which the validation messages kept reach that accuracy; the
+test columns apply the same threshold unchanged. Coverage is the share of messages
+routed automatically. From [`reports/tfidf-wordchar-logreg/report.md`](reports/tfidf-wordchar-logreg/report.md):
+
+| Target accuracy (val) | Threshold | Val coverage | Val accuracy | Test coverage | Test accuracy |
+|---|---:|---:|---:|---:|---:|
+| none (keep all) | - | 1.000 | 0.899 | 1.000 | 0.909 |
+| 0.90 | 0.131 | 0.999 | 0.900 | 1.000 | 0.909 |
+| **0.95 (chosen)** | 0.578 | 0.907 | 0.950 | 0.910 | 0.953 |
+| 0.97 | 0.776 | 0.827 | 0.971 | 0.839 | 0.973 |
+| 0.99 | 0.974 | 0.590 | 0.992 | 0.587 | 0.992 |
+
+At the chosen threshold of 0.578, 91.0% of test messages are routed automatically with
+95.3% accuracy and the other 9.0% go to a person. The validation figures carried over to
+test closely. Pushing from 95% to 99% accuracy costs about a third of the automatic
+coverage. The 95% target is my assumption about what a support team would accept; the
+other rows are there to pick a different trade-off. At the same 95% target the word-only
+baseline keeps 86.2% of test messages at 94.9% accuracy, and BERT-Tiny keeps 88.8% at
+95.1% (threshold 0.8665), so the better classifier also hands fewer messages to people.
+
+This only measures uncertainty between the 77 known intents. BANKING77 has no
+out-of-scope messages, so it says nothing about how the threshold treats a message about
+something else entirely.
+
+### Error analysis
+
+The intent pairs the selected model confuses most on the test set, counting both
+directions (from [`reports/tfidf-wordchar-logreg/confused_pairs.md`](reports/tfidf-wordchar-logreg/confused_pairs.md),
+which also lists pairs 6-10 and three example messages per pair):
+
+| Intent A | Intent B | A as B | B as A | Example (true -> predicted) |
 |---|---|---:|---:|---|
-| TF-IDF (1-2 grams) + logistic regression, alpha = 0.01 | 9,002 | 0.8886 | 0.8889 | 91 s for 4 fits (alpha search) |
-| BERT-Tiny smoke run (`configs/smoke.yaml`) | 1,800, 1 epoch | 0.1091 | 0.0844 | 5 s training |
-| DistilBERT (`configs/distilbert.yaml`) | 9,002 | not run | not run | see hardware note |
+| `top_up_failed` | `top_up_reverted` | 4 | 3 | "The app wouldn't accept my top up." (reverted -> failed) |
+| `unable_to_verify_identity` | `why_verify_identity` | 3 | 3 | "I won't verify my identity." (why -> unable) |
+| `verify_my_identity` | `why_verify_identity` | 4 | 2 | "Do I need to verify my identity?" (why -> verify) |
+| `balance_not_updated_after_bank_transfer` | `transfer_not_received_by_recipient` | 4 | 1 | "I didn't get the money I transferred" (balance -> recipient) |
+| `card_arrival` | `card_delivery_estimate` | 3 | 2 | "When will I get my card?" (arrival -> estimate) |
 
-The baseline's regularisation was picked on validation macro-F1
-(alpha = 1, 0.1, 0.01, 0.001 gave 0.8468, 0.8772, 0.8815, 0.8718). The smoke run only proves
-that train, evaluate, predict and serve work end to end; its scores say nothing about
-how well a properly trained transformer does.
+Two more pairs also have 5 errors: `virtual_card_not_working` predicted as
+`get_disposable_virtual_card` (all 5 one way, for example "My disposable virtual card is
+broken.") and `pending_top_up` predicted as `top_up_failed` (also all 5 one way).
 
-The baseline's most frequent confusions are between intents that share vocabulary but
-differ in meaning: `verify_my_identity` vs `why_verify_identity`, `top_up_failed` vs
-`top_up_reverted` vs `pending_top_up`, and `balance_not_updated_after_bank_transfer` vs
-`transfer_not_received_by_recipient`. Word overlap is what a bag-of-n-grams model relies
-on, so these pairs are where a contextual encoder has the most room to help. Details are in
-[`reports/baseline/report.md`](reports/baseline/report.md) and the
-[confusion matrix](reports/baseline/confusion_matrix.png).
+All five are pairs whose names share most of their words and whose difference is one
+detail: whether a top-up failed or was reversed, whether the customer cannot or will not
+verify, whose account is missing the money, or arrival versus an estimate. N-gram
+features see the shared words. Some of these errors are arguable rather than wrong:
+"The app wouldn't accept my top up." is labelled `top_up_reverted`, and "how long do
+money transfers take?" is labelled `transfer_not_received_by_recipient`, which reads
+more like `transfer_timing`. The word-only baseline's top pairs are the same families
+(identity verification, top-ups, transfers), with more errors in each of them.
 
 ## Design decisions
 
@@ -163,9 +250,24 @@ on, so these pairs are where a contextual encoder has the most room to help. Det
 - **Truncation length travels with the model.** `max_length` is written into the saved
   tokenizer (`model_max_length`), so the API truncates exactly as training did without a
   separate setting to keep in sync.
-- **One report writer for both models.** The baseline and the transformer go through the
-  same `write_report`, so metrics, confusion matrices and confused-pair lists are directly
-  comparable.
+- **One report writer for every model.** The baselines and the transformer go through the
+  same `write_report`, so metrics, confusion matrices, confused-pair lists and rejection
+  tables are directly comparable.
+- **Character n-grams for the classical baselines.** Word n-grams treat "verify",
+  "verified" and "verifying", or a typo, as unrelated features. Character 2-5 grams
+  inside word boundaries share most of their features, which suits short, informal
+  messages. The cost is a much larger feature space and slower logistic regression fits
+  (215.2 s against 121.9 s for the four fits). `min_df=2` drops n-grams seen in only one
+  training message.
+- **Rejection threshold set for a target accuracy on validation.** Instead of calibrating
+  the probabilities and picking a round number like 0.5, the threshold is the lowest
+  confidence at which the kept validation messages reach the target accuracy. That only
+  needs the confidence ranking to hold up on new data, and it works the same for the
+  SVM's decision values. Accuracy is not monotonic in the threshold, so every cut is
+  checked rather than stopping at the first that fails.
+- **Confused pairs counted in both directions.** The directed list in `report.md` shows
+  A -> B and B -> A separately. For error analysis the question is which two intents the
+  model cannot tell apart, so `confused_pairs.md` adds them up and shows the messages.
 - **Label map checked, not assumed.** Label ids are positions in the dataset's label list.
   The model saves `labels.json` and `id2label`; `evaluate` refuses to score a model whose
   label order differs from the dataset's, since that would silently produce near-zero
@@ -184,12 +286,20 @@ on, so these pairs are where a contextual encoder has the most room to help. Det
 ## Limitations / next steps
 
 - No DistilBERT numbers yet: the full run needs a GPU (see the hardware note). Results
-  are from a single seed; reporting mean and spread over 3-5 seeds would be the next step.
-- No out-of-scope handling. Every message gets one of the 77 intents. A production
-  version needs a rejection threshold or an explicit out-of-scope class, tuned on data
-  such as CLINC150's out-of-scope split.
-- Scores are raw softmax outputs and are not calibrated. Temperature scaling on the
-  validation split would make a confidence threshold meaningful.
+  are from a single seed and a single validation split; reporting mean and spread over
+  3-5 seeds would be the next step. The gaps among the two word + char models and
+  BERT-Tiny are 9 to 28 test messages, small enough that another seed could reorder them.
+- No out-of-scope handling. Every message gets one of the 77 intents. The low-confidence
+  threshold sends uncertain messages to a person, but it was only tested on in-scope
+  messages. How it treats out-of-scope ones needs data such as CLINC150's out-of-scope
+  split; an explicit out-of-scope class may work better.
+- The rejection threshold is picked on 1,001 validation messages, so it moves with the
+  split. It held up on the test set here, but should be re-checked on real traffic, where
+  messages are messier than BANKING77.
+- Scores are raw softmax outputs and are not calibrated. The rejection threshold doesn't
+  need calibration because it is chosen for a target accuracy, but the scores the API
+  returns should not be read as the probability of being right. Temperature scaling on
+  the validation split would fix that.
 - The API scores one text per request and has no auth or rate limiting. For CPU serving,
   exporting to ONNX and quantising would cut latency; batching concurrent requests would
   raise throughput.
@@ -201,15 +311,16 @@ See [MODEL_CARD.md](MODEL_CARD.md) for intended use and ethical considerations.
 ## Project layout
 
 ```
-configs/            training configs (full run, smoke run)
+configs/            training configs (DistilBERT, BERT-Tiny full run, smoke run)
 src/intentclf/
   config.py         dataclass + YAML loading
   data.py           dataset loading, stratified splits, label map, tokenisation
   train.py          fine-tuning with the HF Trainer and early stopping
   evaluate.py       test-set evaluation of a saved model
-  baseline.py       TF-IDF + logistic regression
+  baseline.py       TF-IDF baselines: word / word+char logistic regression, linear SVM
+  rejection.py      confidence thresholds picked on validation, coverage vs accuracy
   metrics.py        accuracy, macro-F1, most-confused pairs
-  report.py         metrics.json, report.md, confusion matrix plot
+  report.py         metrics.json, report.md, confused_pairs.md, confusion matrix plot
   predict.py        IntentPredictor: load once, top-k intents
   api.py            FastAPI app
   cli.py            the `intentclf` command

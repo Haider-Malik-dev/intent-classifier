@@ -24,6 +24,18 @@
 | balance_not_updated_after_bank_transfer | transfer_not_received_by_recipient | 4 |
 | reverted_card_payment? | declined_card_payment | 3 |
 
+## Low-confidence rejection
+
+Confidence is the top softmax probability. Each threshold is the lowest one at which the validation messages kept reach the target accuracy; the test columns apply it unchanged. Coverage is the share of messages kept (the rest go to a person).
+
+| Target accuracy (val) | Threshold | Val coverage | Val accuracy | Test coverage | Test accuracy |
+|---|---:|---:|---:|---:|---:|
+| none (keep all) | - | 1.000 | 0.886 | 1.000 | 0.889 |
+| 0.90 | 0.166 | 0.983 | 0.900 | 0.989 | 0.897 |
+| **0.95 (chosen)** | 0.577 | 0.860 | 0.950 | 0.862 | 0.949 |
+| 0.97 | 0.777 | 0.757 | 0.971 | 0.761 | 0.974 |
+| 0.99 | 0.946 | 0.551 | 0.991 | 0.549 | 0.992 |
+
 ## Per-class results (worst F1 first)
 
 | Intent | Precision | Recall | F1 | Support |
