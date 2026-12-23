@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 from sklearn.metrics import accuracy_score, f1_score
@@ -34,3 +35,47 @@ def most_confused_pairs(
             {"true": label_names[true_id], "predicted": label_names[pred_id], "count": count}
         )
     return pairs
+
+
+def confused_intent_pairs(
+    y_true: Sequence[int],
+    y_pred: Sequence[int],
+    label_names: Sequence[str],
+    texts: Sequence[str] | None = None,
+    k: int = 10,
+    examples: int = 3,
+) -> list[dict[str, Any]]:
+    """Intent pairs mixed up most often, counting both directions together.
+
+    `most_confused_pairs` lists A -> B and B -> A separately; for error analysis the
+    question is usually which two intents the model cannot tell apart, whichever way
+    round. Ties are broken by intent name so the output is stable.
+    """
+    pairs: dict[tuple[int, int], dict[str, Any]] = {}
+    for i, (true_id, pred_id) in enumerate(zip(y_true, y_pred, strict=True)):
+        if true_id == pred_id:
+            continue
+        a, b = sorted((int(true_id), int(pred_id)))
+        pair = pairs.setdefault(
+            (a, b),
+            {
+                "a": label_names[a],
+                "b": label_names[b],
+                "a_as_b": 0,
+                "b_as_a": 0,
+                "total": 0,
+                "examples": [],
+            },
+        )
+        pair["a_as_b" if true_id == a else "b_as_a"] += 1
+        pair["total"] += 1
+        if texts is not None and len(pair["examples"]) < examples:
+            pair["examples"].append(
+                {
+                    "text": texts[i],
+                    "true": label_names[true_id],
+                    "predicted": label_names[pred_id],
+                }
+            )
+    ranked = sorted(pairs.values(), key=lambda p: (-p["total"], p["a"], p["b"]))
+    return ranked[:k]

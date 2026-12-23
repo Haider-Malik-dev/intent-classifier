@@ -7,9 +7,10 @@ import numpy as np
 from matplotlib.figure import Figure
 from sklearn.metrics import classification_report, confusion_matrix
 
-from intentclf.metrics import classification_metrics, most_confused_pairs
+from intentclf.metrics import classification_metrics, confused_intent_pairs, most_confused_pairs
 
 TOP_CONFUSED = 15
+TOP_CONFUSED_INTENT_PAIRS = 10
 
 
 def write_report(
@@ -19,11 +20,13 @@ def write_report(
     out_dir: str | Path,
     model_name: str,
     extra: dict[str, Any] | None = None,
+    texts: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Write metrics.json, report.md and confusion_matrix.png for one model's test predictions.
 
-    The transformer and the baseline both go through this function, so their reports
-    are directly comparable.
+    With the test `texts`, also write confused_pairs.md: the intent pairs mixed up most
+    often in either direction, with example messages. The transformer and the baselines
+    all go through this function, so their reports are directly comparable.
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -48,6 +51,13 @@ def write_report(
         "most_confused": most_confused_pairs(cm, label_names, k=TOP_CONFUSED),
         "per_class": per_class,
     }
+    if texts is not None:
+        metrics["confused_intent_pairs"] = confused_intent_pairs(
+            y_true, y_pred, label_names, texts, k=TOP_CONFUSED_INTENT_PAIRS
+        )
+        (out_dir / "confused_pairs.md").write_text(
+            _confused_pairs_markdown(metrics), encoding="utf-8"
+        )
 
     (out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     (out_dir / "report.md").write_text(_markdown(metrics), encoding="utf-8")
@@ -96,6 +106,8 @@ def _markdown(metrics: dict[str, Any]) -> str:
     lines += [
         f"| {p['true']} | {p['predicted']} | {p['count']} |" for p in metrics["most_confused"]
     ]
+    if "rejection" in metrics:
+        lines += ["", *_rejection_markdown(metrics["rejection"])]
     lines += [
         "",
         "## Per-class results (worst F1 first)",
@@ -110,3 +122,56 @@ def _markdown(metrics: dict[str, Any]) -> str:
             f"{row['f1-score']:.3f} | {int(row['support'])} |"
         )
     return "\n".join(lines) + "\n"
+
+
+def _rejection_markdown(rejection: dict[str, Any]) -> list[str]:
+    lines = [
+        "## Low-confidence rejection",
+        "",
+        f"Confidence is the {rejection['score']}. Each threshold is the lowest one at which "
+        "the validation messages kept reach the target accuracy; the test columns apply it "
+        "unchanged. Coverage is the share of messages kept (the rest go to a person).",
+        "",
+        "| Target accuracy (val) | Threshold | Val coverage | Val accuracy | "
+        "Test coverage | Test accuracy |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for row in rejection["rows"]:
+        target = row["target_accuracy"]
+        if target is None:
+            label = "none (keep all)"
+        elif target == rejection["chosen_target"]:
+            label = f"**{target:.2f} (chosen)**"
+        else:
+            label = f"{target:.2f}"
+        columns = ("threshold", "val_coverage", "val_accuracy", "test_coverage", "test_accuracy")
+        cells = [_fmt(row[c]) for c in columns]
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _confused_pairs_markdown(metrics: dict[str, Any]) -> str:
+    lines = [
+        f"# Most confused intent pairs: {metrics['model']}",
+        "",
+        "Test-set errors between two intents, counting both directions. "
+        "Up to three misclassified test messages are shown per pair.",
+        "",
+        "| Intent A | Intent B | A predicted as B | B predicted as A | Total |",
+        "|---|---|---:|---:|---:|",
+    ]
+    pairs = metrics["confused_intent_pairs"]
+    lines += [
+        f"| {p['a']} | {p['b']} | {p['a_as_b']} | {p['b_as_a']} | {p['total']} |" for p in pairs
+    ]
+    for p in pairs:
+        lines += ["", f"## {p['a']} / {p['b']}", ""]
+        lines += [
+            f'- "{ex["text"].strip()}" ({ex["true"]} predicted as {ex["predicted"]})'
+            for ex in p["examples"]
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def _fmt(value: float | None) -> str:
+    return "-" if value is None else f"{value:.3f}"

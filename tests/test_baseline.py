@@ -1,6 +1,7 @@
+import numpy as np
 import pytest
 
-from intentclf.baseline import BASELINES, build_baseline, fit_baseline
+from intentclf.baseline import BASELINES, build_baseline, fit_baseline, predict_with_confidence
 from intentclf.cli import BASELINE_NAMES
 from intentclf.data import Split, train_val_split
 from intentclf.metrics import classification_metrics
@@ -40,6 +41,20 @@ def test_baseline_handles_unseen_words(synthetic_split: Split) -> None:
     model = build_baseline().fit(synthetic_split.texts, synthetic_split.labels)
     probs = model.predict_proba(["completely unrelated words", ""])
     assert probs.shape == (2, 3)
+
+
+@pytest.mark.parametrize("kind", list(BASELINES))
+def test_predict_with_confidence_matches_predict(synthetic_split: Split, kind: str) -> None:
+    spec = BASELINES[kind]
+    model = spec.build(spec.grid[1]).fit(synthetic_split.texts, synthetic_split.labels)
+    texts = ["i lost my card", "what is the exchange rate", "hello"]
+
+    pred, conf = predict_with_confidence(model, texts)
+
+    np.testing.assert_array_equal(pred, model.predict(texts))
+    assert conf.shape == (3,)
+    if hasattr(model, "predict_proba"):
+        assert np.all((conf > 0) & (conf <= 1))
 
 
 def test_cli_choices_match_registered_baselines() -> None:

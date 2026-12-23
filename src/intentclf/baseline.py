@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
@@ -13,6 +14,7 @@ from sklearn.svm import LinearSVC
 
 from intentclf.config import TrainConfig
 from intentclf.data import Split, load_banking77, train_val_split
+from intentclf.rejection import rejection_analysis
 from intentclf.report import write_report
 
 logger = logging.getLogger(__name__)
@@ -127,6 +129,21 @@ def fit_baseline(
     return BaselineFit(models[best], spec.param, best, val_scores)
 
 
+def predict_with_confidence(model: Pipeline, texts: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Predicted label ids and a per-text confidence (higher = more sure).
+
+    Logistic regression gives the top softmax probability. LinearSVC has no
+    probabilities, so its confidence is the top decision-function value; the two are
+    on different scales, but a threshold only needs the ordering.
+    """
+    if hasattr(model, "predict_proba"):
+        scores = model.predict_proba(texts)
+    else:
+        scores = model.decision_function(texts)
+    classes = model.classes_
+    return classes[scores.argmax(axis=1)], scores.max(axis=1)
+
+
 def run_baseline(
     config: TrainConfig, report_dir: str | Path | None = None, kind: str = DEFAULT_BASELINE
 ) -> dict[str, Any]:
@@ -140,12 +157,24 @@ def run_baseline(
     fit = fit_baseline(train, val, kind)
     fit_time = time.perf_counter() - start
 
+    val_pred, val_conf = predict_with_confidence(fit.model, val.texts)
+    test_pred, test_conf = predict_with_confidence(fit.model, data.test.texts)
+    rejection = rejection_analysis(
+        val_conf,
+        val_pred == np.asarray(val.labels),
+        test_conf,
+        test_pred == np.asarray(data.test.labels),
+        score_name="top softmax probability"
+        if hasattr(fit.model, "predict_proba")
+        else "top decision-function value",
+    )
     return write_report(
         data.test.labels,
-        fit.model.predict(data.test.texts).tolist(),
+        test_pred.tolist(),
         data.label_names,
         report_dir or spec.report_dir,
         model_name=spec.name,
+        texts=data.test.texts,
         extra={
             "description": spec.description,
             "param": spec.param,
@@ -157,5 +186,6 @@ def run_baseline(
             "train_examples": len(train),
             "fit_time_s": round(fit_time, 1),
             "grid_size": len(fit.val_scores),
+            "rejection": rejection,
         },
     )
