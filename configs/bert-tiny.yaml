@@ -1,0 +1,13 @@
+# BERT-Tiny (2 layers, 128 hidden, 4.4M params) fine-tuned on the full training split.
+# Small enough to train on a laptop CPU; the README has the measured time and scores.
+model_name: google/bert_uncased_L-2_H-128_A-2
+max_length: 64
+learning_rate: 5.0e-4   # tiny models need a much higher LR than DistilBERT
+epochs: 20
+batch_size: 32
+weight_decay: 0.01
+warmup_ratio: 0.1
+early_stopping_patience: 3
+val_fraction: 0.1
+seed: 42
+output_dir: models/bert-tiny-banking77

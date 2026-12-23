@@ -43,7 +43,7 @@ def test_empty_file_gives_defaults(tmp_path: Path) -> None:
     assert load_config(write_yaml(tmp_path, "")) == TrainConfig()
 
 
-@pytest.mark.parametrize("name", ["distilbert.yaml", "smoke.yaml"])
+@pytest.mark.parametrize("name", ["distilbert.yaml", "smoke.yaml", "bert-tiny.yaml"])
 def test_shipped_configs_load(name: str) -> None:
     config = load_config(CONFIG_DIR / name)
     assert config.output_dir.startswith("models/")
