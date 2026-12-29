@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import sys
 from pathlib import Path
 
 from intentclf.config import DEFAULT_MODEL_DIR, TrainConfig, confidence_threshold, load_config
@@ -109,6 +110,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    # Windows gives a pipe the local code page, and `predict` prints the customer's message.
+    sys.stdout.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("intentclf").setLevel(logging.INFO)
     args = build_parser().parse_args(argv)
