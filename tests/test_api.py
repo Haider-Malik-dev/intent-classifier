@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from intentclf.api import create_app
+from intentclf.predict import IntentScore
 from tests.helpers import LABELS
 
 
@@ -49,3 +50,47 @@ def test_predict_defaults_to_three(client: TestClient) -> None:
 )
 def test_predict_rejects_bad_input(client: TestClient, body: dict) -> None:
     assert client.post("/predict", json=body).status_code == 422
+
+
+class SixtyPercentSure:
+    """Stands in for the model, so that a test knows the score."""
+
+    def __init__(self, model_dir: str | Path) -> None:
+        self.labels = LABELS
+
+    def predict(self, texts: list[str], top_k: int) -> list[list[IntentScore]]:
+        return [[IntentScore(LABELS[0], 0.6), IntentScore(LABELS[1], 0.4)] for _ in texts]
+
+
+@pytest.mark.parametrize(
+    ("threshold", "env", "needs_person"),
+    [
+        (None, None, None),
+        (None, "", None),
+        (0.6, None, False),
+        (0.61, None, True),
+        (None, "0.7", True),
+        (0.5, "0.7", False),
+    ],
+)
+def test_low_confidence_is_flagged_for_a_person(
+    monkeypatch: pytest.MonkeyPatch,
+    threshold: float | None,
+    env: str | None,
+    needs_person: bool | None,
+) -> None:
+    monkeypatch.setattr("intentclf.api.IntentPredictor", SixtyPercentSure)
+    monkeypatch.delenv("INTENTCLF_THRESHOLD", raising=False)
+    if env is not None:
+        monkeypatch.setenv("INTENTCLF_THRESHOLD", env)
+    with TestClient(create_app("unused", threshold)) as client:
+        body = client.post("/predict", json={"text": "I lost my card"}).json()
+    assert body["needs_person"] is needs_person
+    assert len(body["intents"]) == 2
+
+
+def test_threshold_outside_0_to_1_stops_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("intentclf.api.IntentPredictor", SixtyPercentSure)
+    monkeypatch.setenv("INTENTCLF_THRESHOLD", "57.8")
+    with pytest.raises(ValueError, match="between 0 and 1"), TestClient(create_app("unused")):
+        pass

@@ -3,7 +3,7 @@ import json
 import logging
 from pathlib import Path
 
-from intentclf.config import DEFAULT_MODEL_DIR, TrainConfig, load_config
+from intentclf.config import DEFAULT_MODEL_DIR, TrainConfig, confidence_threshold, load_config
 
 # torch/transformers are imported inside the handlers so `intentclf --help` stays instant.
 # Kept in sync with intentclf.baseline.BASELINES (a test checks this) for the same reason:
@@ -61,7 +61,7 @@ def _serve(args: argparse.Namespace) -> None:
 
     from intentclf.api import create_app
 
-    uvicorn.run(create_app(args.model_dir), host=args.host, port=args.port)
+    uvicorn.run(create_app(args.model_dir, args.threshold), host=args.host, port=args.port)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -97,6 +97,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("serve", help="run the FastAPI service")
     p.add_argument("--model-dir", default=DEFAULT_MODEL_DIR)
+    p.add_argument(
+        "--threshold",
+        type=confidence_threshold,
+        help="flag messages whose top score is lower, for a person to handle",
+    )
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     p.set_defaults(func=_serve)

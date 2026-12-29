@@ -40,7 +40,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 63 tests, no downloads, a few seconds
+pytest                               # 70 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 
@@ -120,9 +120,14 @@ curl -s -X POST localhost:8000/predict \
 
 `POST /predict` takes `{"text": str, "top_k": int = 3}` (text 1-1000 characters after
 stripping whitespace, `top_k` 1-20) and returns
-`{"intents": [{"intent": str, "score": float}, ...]}`, highest score first. `GET /health`
-returns the model directory name and the number of intents. The model is loaded once,
-at startup.
+`{"intents": [{"intent": str, "score": float}, ...], "needs_person": bool | null}`, highest
+score first. `GET /health` returns the model directory name and the number of intents. The
+model is loaded once, at startup.
+
+With `--threshold`, or `INTENTCLF_THRESHOLD` in the environment, `needs_person` is true when
+the top score is below that value. Without one it is null. Take the value from the rejection
+table that `evaluate` writes for the same model: 0.8665 for the BERT-Tiny run below. Scores
+from different models are not on the same scale.
 
 With Docker, the image holds code only and the trained model is mounted at runtime:
 

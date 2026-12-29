@@ -43,6 +43,14 @@ class TrainConfig:
         return asdict(self)
 
 
+def confidence_threshold(value: str | float) -> float:
+    """A score between 0 and 1, as listed in the rejection table of report.md."""
+    threshold = float(value)
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError(f"the confidence threshold must be between 0 and 1, got {value}")
+    return threshold
+
+
 def load_config(path: str | Path) -> TrainConfig:
     with open(path, encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
