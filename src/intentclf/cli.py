@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+from pathlib import Path
 
 from intentclf.config import DEFAULT_MODEL_DIR, TrainConfig, load_config
 
@@ -17,11 +18,17 @@ def _train(args: argparse.Namespace) -> None:
     print(json.dumps(summary, indent=2))
 
 
+def default_report_dir(model_dir: str) -> str:
+    """One folder per model: models/bert-tiny-banking77 -> reports/bert-tiny."""
+    return f"reports/{Path(model_dir).resolve().name.removesuffix('-banking77')}"
+
+
 def _evaluate(args: argparse.Namespace) -> None:
     from intentclf.evaluate import evaluate_model
 
-    metrics = evaluate_model(args.model_dir, args.out, batch_size=args.batch_size)
-    print(f"accuracy={metrics['accuracy']:.4f} macro_f1={metrics['macro_f1']:.4f} -> {args.out}")
+    out = args.out or default_report_dir(args.model_dir)
+    metrics = evaluate_model(args.model_dir, out, batch_size=args.batch_size)
+    print(f"accuracy={metrics['accuracy']:.4f} macro_f1={metrics['macro_f1']:.4f} -> {out}")
 
 
 def _baseline(args: argparse.Namespace) -> None:
@@ -67,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("evaluate", help="score a trained model on the test set")
     p.add_argument("--model-dir", default=DEFAULT_MODEL_DIR)
-    p.add_argument("--out", default="reports/distilbert")
+    p.add_argument("--out", help="report directory (default: reports/<model>)")
     p.add_argument("--batch-size", type=int, default=64)
     p.set_defaults(func=_evaluate)
 

@@ -40,7 +40,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 59 tests, no downloads, a few seconds
+pytest                               # 63 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 
@@ -84,8 +84,10 @@ A training run writes to `output_dir`:
 the 15 most confused intent pairs, a low-confidence rejection table), `report.md` (the
 same as tables), `confused_pairs.md` (the 10 intent pairs mixed up most, counting both
 directions, with example test messages) and a row-normalised `confusion_matrix.png`.
-`evaluate` rebuilds the validation split from the model's `train_summary.json` to pick
-the rejection thresholds; without that file it skips the rejection table.
+Without `--out`, `evaluate` writes to `reports/<model>`, for example `reports/bert-tiny`
+for `models/bert-tiny-banking77`. It rebuilds the validation split from the model's
+`train_summary.json` to pick the rejection thresholds; without that file it skips the
+rejection table.
 
 **Hardware note.** The full DistilBERT run needs a GPU to be practical. I timed 28
 DistilBERT training steps (batch 32, max length 64) on the laptop used for this repo
