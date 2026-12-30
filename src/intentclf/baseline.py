@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from collections.abc import Callable, Sequence
@@ -14,8 +15,10 @@ from sklearn.svm import LinearSVC
 
 from intentclf.config import TrainConfig
 from intentclf.data import Split, load_banking77, train_val_split
-from intentclf.rejection import rejection_analysis
+from intentclf.evaluate import TRAIN_SUMMARY
+from intentclf.rejection import CHOSEN_TARGET, pick_threshold, rejection_analysis
 from intentclf.report import write_report
+from intentclf.tfidf import save_tfidf
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +71,8 @@ class BaselineSpec:
     grid: tuple[float, ...]
     build: Callable[[float], Pipeline]
     report_dir: str
+    # Decision values have no fixed range, so a model without probabilities is not served.
+    has_probabilities: bool = True
 
 
 BASELINES: dict[str, BaselineSpec] = {
@@ -96,6 +101,7 @@ BASELINES: dict[str, BaselineSpec] = {
             grid=C_GRID,
             build=build_word_char_svm,
             report_dir="reports/tfidf-wordchar-svm",
+            has_probabilities=False,
         ),
     )
 }
@@ -145,8 +151,12 @@ def predict_with_confidence(model: Pipeline, texts: list[str]) -> tuple[np.ndarr
 
 
 def run_baseline(
-    config: TrainConfig, report_dir: str | Path | None = None, kind: str = DEFAULT_BASELINE
+    config: TrainConfig,
+    report_dir: str | Path | None = None,
+    kind: str = DEFAULT_BASELINE,
+    save_dir: str | Path | None = None,
 ) -> dict[str, Any]:
+    """Fit, pick on validation, report on the test set and, with `save_dir`, keep the model."""
     spec = BASELINES[kind]
     # Same seed, validation fraction and subset as the transformer run, so both models
     # see exactly the same training examples.
@@ -158,10 +168,29 @@ def run_baseline(
     fit_time = time.perf_counter() - start
 
     val_pred, val_conf = predict_with_confidence(fit.model, val.texts)
+    val_correct = val_pred == np.asarray(val.labels)
+    if save_dir is not None:
+        threshold = pick_threshold(val_conf, val_correct, CHOSEN_TARGET)
+        save_tfidf(fit.model, data.label_names, save_dir, spec.name, threshold)
+        summary = {
+            # What `evaluate` needs to rebuild the same validation split.
+            "config": {
+                "val_fraction": config.val_fraction,
+                "seed": config.seed,
+                "subset_size": config.subset_size,
+            },
+            spec.param: fit.best,
+            "train_examples": len(train),
+            "val_examples": len(val),
+            "val_macro_f1": fit.val_scores[fit.best],
+        }
+        path = Path(save_dir) / TRAIN_SUMMARY
+        path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
     test_pred, test_conf = predict_with_confidence(fit.model, data.test.texts)
     rejection = rejection_analysis(
         val_conf,
-        val_pred == np.asarray(val.labels),
+        val_correct,
         test_conf,
         test_pred == np.asarray(data.test.labels),
         score_name="top softmax probability"

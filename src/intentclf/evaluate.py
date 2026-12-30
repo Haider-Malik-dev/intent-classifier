@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from intentclf.data import Banking77, Split, load_banking77, train_val_split
-from intentclf.predict import IntentPredictor
+from intentclf.predict import load_predictor
 from intentclf.rejection import rejection_analysis
 from intentclf.report import write_report
 
@@ -16,7 +16,7 @@ TRAIN_SUMMARY = "train_summary.json"
 def evaluate_model(
     model_dir: str | Path, report_dir: str | Path, batch_size: int = 64
 ) -> dict[str, Any]:
-    predictor = IntentPredictor(model_dir)
+    predictor = load_predictor(model_dir)
     data = load_banking77()
     # Label ids are positions in the dataset's ClassLabel list; a model trained against a
     # different ordering would score near zero without any error, so check up front.

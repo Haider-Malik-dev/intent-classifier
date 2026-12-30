@@ -49,7 +49,7 @@ def test_missing_folder_is_not_looked_up_on_the_hub(
     def from_pretrained(*args: object, **kwargs: object) -> None:
         raise AssertionError("a path that does not exist reached from_pretrained")
 
-    monkeypatch.setattr("intentclf.predict.AutoTokenizer.from_pretrained", from_pretrained)
+    monkeypatch.setattr("transformers.AutoTokenizer.from_pretrained", from_pretrained)
     with pytest.raises(FileNotFoundError, match="no model folder at"):
         IntentPredictor(tmp_path / "bert-tny")
 

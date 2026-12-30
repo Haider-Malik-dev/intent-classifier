@@ -9,9 +9,9 @@ TF-IDF with logistic regression, is the selected model and gets 90.9% of the tes
 messages right. Messages it is unsure about can be handed to a person using a confidence
 threshold chosen on the validation split.
 
-There is also a config for fine-tuning DistilBERT. It is best run on a GPU and has not been
-trained yet. The FastAPI endpoint serves a fine-tuned transformer, so BERT-Tiny for now; the
-TF-IDF models are scored but not saved.
+The selected model can be saved together with its threshold, then used from the command line
+or served with FastAPI. BERT-Tiny can be served the same way. There is also a config for
+fine-tuning DistilBERT. It is best run on a GPU and has not been trained yet.
 
 ## Pipeline
 
@@ -27,7 +27,8 @@ flowchart LR
     C -->|pick rejection threshold| E
     D1 --> E[evaluate: metrics.json, report.md,<br/>confused_pairs.md, confusion_matrix.png]
     D2 --> E
-    D1 --> F[FastAPI /predict]
+    D1 --> F[predict, FastAPI /predict]
+    D2 -->|LogReg only, saved with its threshold| F
 ```
 
 The test set is only read when producing final numbers. Early stopping, checkpoint
@@ -45,7 +46,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 75 tests, no downloads, a few seconds
+pytest                               # 87 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 
@@ -53,8 +54,9 @@ Everything goes through one command, `intentclf`:
 
 ```bash
 intentclf baseline --config configs/distilbert.yaml      # TF-IDF baseline -> reports/baseline/
-intentclf baseline --model tfidf-wordchar-logreg         # -> reports/tfidf-wordchar-logreg/
 intentclf baseline --model tfidf-wordchar-svm            # -> reports/tfidf-wordchar-svm/
+intentclf baseline --model tfidf-wordchar-logreg --save-dir models/tfidf-wordchar-logreg
+intentclf predict --model-dir models/tfidf-wordchar-logreg "I still haven't received my card"
 intentclf train --config configs/smoke.yaml              # BERT-Tiny, 1 epoch, 2k examples
 intentclf evaluate --model-dir models/smoke-bert-tiny --out reports/smoke-bert-tiny
 intentclf predict --model-dir models/smoke-bert-tiny "I still haven't received my card"
@@ -92,7 +94,7 @@ directions, with example test messages) and a row-normalised `confusion_matrix.p
 Without `--out`, `evaluate` writes to `reports/<model>`, for example `reports/bert-tiny`
 for `models/bert-tiny-banking77`. It rebuilds the validation split from the model's
 `train_summary.json` to pick the rejection thresholds; without that file it skips the
-rejection table.
+rejection table. It scores a saved TF-IDF folder in the same way.
 
 **Hardware note.** The full DistilBERT run needs a GPU to be practical. I timed 28
 DistilBERT training steps (batch 32, max length 64) on the laptop used for this repo
@@ -115,7 +117,7 @@ intentclf evaluate --model-dir models/distilbert-banking77 --out reports/distilb
 ## Serving
 
 ```bash
-intentclf serve --model-dir models/distilbert-banking77 --port 8000
+intentclf serve --model-dir models/tfidf-wordchar-logreg --port 8000
 
 curl -s localhost:8000/health
 curl -s -X POST localhost:8000/predict \
@@ -126,19 +128,27 @@ curl -s -X POST localhost:8000/predict \
 `POST /predict` takes `{"text": str, "top_k": int = 3}` (text 1-1000 characters after
 stripping whitespace, `top_k` 1-20) and returns
 `{"intents": [{"intent": str, "score": float}, ...], "needs_person": bool | null}`, highest
-score first. `GET /health` returns the model directory name and the number of intents. The
-model is loaded once, at startup.
+score first. `GET /health` returns the model directory name, the number of intents and the
+threshold in use. The model is loaded once, at startup.
 
-With `--threshold`, or `INTENTCLF_THRESHOLD` in the environment, `needs_person` is true when
-the top score is below that value. Without one it is null. Take the value from the rejection
-table that `evaluate` writes for the same model: 0.8665 for the BERT-Tiny run below. Scores
-from different models are not on the same scale.
+`needs_person` is true when the top score is below the threshold. `baseline --save-dir` stores
+the one picked on validation for 95% accuracy with the model, and `predict` and `serve` use it.
+A fine-tuned transformer has none of its own, so `needs_person` is null until you set one with
+`--threshold` or `INTENTCLF_THRESHOLD`, which also replace a stored value. Take the number from
+the rejection table that `evaluate` writes for the same model: 0.8665 for the BERT-Tiny run
+below. Scores from different models are not on the same scale.
+
+A saved TF-IDF folder holds `tfidf.json` (settings, n-grams, threshold), `tfidf.npz` (weights),
+`labels.json` and `train_summary.json`. These are read as text and arrays and cannot run code
+when opened, as a joblib or pickle file can. That does not make a folder from somebody else
+right, so run `evaluate` on it first. Serving one does not load PyTorch. The linear SVM cannot
+be saved, because its scores are not between 0 and 1.
 
 With Docker, the image holds code only and the trained model is mounted at runtime:
 
 ```bash
 docker build -t intentclf .
-docker run --rm -p 8000:8000 -v "$PWD/models/distilbert-banking77:/model:ro" intentclf
+docker run --rm -p 8000:8000 -v "$PWD/models/tfidf-wordchar-logreg:/model:ro" intentclf
 ```
 
 ## Results
@@ -284,6 +294,10 @@ more like `transfer_timing`. The word-only baseline's top pairs are the same fam
   The model saves `labels.json` and `id2label`; `evaluate` refuses to score a model whose
   label order differs from the dataset's, since that would silently produce near-zero
   accuracy.
+- **TF-IDF models saved as JSON and npz, not joblib.** It takes more code than one
+  `joblib.dump`, but opening the folder cannot run anything, and the n-grams and settings can
+  be read. Loading rebuilds the scikit-learn pipeline, so the saved copy scores through the
+  same code, and a test checks that the scores are identical before and after.
 - **Dataset revision pinned.** The loader pins a Hub commit of `PolyAI/banking77`, so a
   later change to the dataset repo cannot quietly change the numbers.
 - **Serving.** The model loads once in FastAPI's lifespan handler, not per request.
@@ -301,6 +315,9 @@ more like `transfer_timing`. The word-only baseline's top pairs are the same fam
   are from a single seed and a single validation split; reporting mean and spread over
   3-5 seeds would be the next step. The gaps among the two word + char models and
   BERT-Tiny are 9 to 28 test messages, small enough that another seed could reorder them.
+- Saving the TF-IDF model was added after the runs above. The tests check it on made-up
+  messages; I have not repeated the BANKING77 scores from a saved folder yet. The command for
+  that is `intentclf evaluate --model-dir models/tfidf-wordchar-logreg`.
 - No out-of-scope handling. Every message gets one of the 77 intents. The low-confidence
   threshold sends uncertain messages to a person, but it was only tested on in-scope
   messages. How it treats out-of-scope ones needs data such as CLINC150's out-of-scope
@@ -330,10 +347,11 @@ src/intentclf/
   train.py          fine-tuning with the HF Trainer and early stopping
   evaluate.py       test-set evaluation of a saved model
   baseline.py       TF-IDF baselines: word / word+char logistic regression, linear SVM
+  tfidf.py          saves a TF-IDF model as JSON + npz and loads it again
   rejection.py      confidence thresholds picked on validation, coverage vs accuracy
   metrics.py        accuracy, macro-F1, most-confused pairs
   report.py         metrics.json, report.md, confused_pairs.md, confusion matrix plot
-  predict.py        IntentPredictor: load once, top-k intents
+  predict.py        opens either kind of model folder once, top-k intents
   api.py            FastAPI app
   cli.py            the `intentclf` command
 reports/            evaluation outputs (committed)

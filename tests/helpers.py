@@ -7,8 +7,6 @@ downloading anything.
 
 from pathlib import Path
 
-from transformers import BertConfig, BertForSequenceClassification, BertTokenizerFast
-
 from intentclf.data import Split, label_maps, save_label_map
 
 LABELS = ["card_arrival", "exchange_rate", "lost_or_stolen_card"]
@@ -39,6 +37,8 @@ def _vocab() -> list[str]:
 
 
 def build_tiny_model(directory: Path, labels: list[str] = LABELS) -> Path:
+    from transformers import BertConfig, BertForSequenceClassification, BertTokenizerFast
+
     directory.mkdir(parents=True, exist_ok=True)
     vocab_file = directory / "vocab.txt"
     vocab_file.write_text("\n".join(_vocab()) + "\n", encoding="utf-8")

@@ -55,6 +55,8 @@ def test_predict_rejects_bad_input(client: TestClient, body: dict) -> None:
 class SixtyPercentSure:
     """Stands in for the model, so that a test knows the score."""
 
+    threshold = None
+
     def __init__(self, model_dir: str | Path) -> None:
         self.labels = LABELS
 
@@ -79,7 +81,7 @@ def test_low_confidence_is_flagged_for_a_person(
     env: str | None,
     needs_person: bool | None,
 ) -> None:
-    monkeypatch.setattr("intentclf.api.IntentPredictor", SixtyPercentSure)
+    monkeypatch.setattr("intentclf.api.load_predictor", SixtyPercentSure)
     monkeypatch.delenv("INTENTCLF_THRESHOLD", raising=False)
     if env is not None:
         monkeypatch.setenv("INTENTCLF_THRESHOLD", env)
@@ -90,7 +92,7 @@ def test_low_confidence_is_flagged_for_a_person(
 
 
 def test_threshold_outside_0_to_1_stops_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("intentclf.api.IntentPredictor", SixtyPercentSure)
+    monkeypatch.setattr("intentclf.api.load_predictor", SixtyPercentSure)
     monkeypatch.setenv("INTENTCLF_THRESHOLD", "57.8")
     with pytest.raises(ValueError, match="between 0 and 1"), TestClient(create_app("unused")):
         pass

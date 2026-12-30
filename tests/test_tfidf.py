@@ -1,0 +1,142 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from sklearn.pipeline import Pipeline
+
+from intentclf import baseline, evaluate
+from intentclf.api import create_app
+from intentclf.baseline import BASELINES, run_baseline
+from intentclf.cli import main
+from intentclf.config import TrainConfig
+from intentclf.data import Banking77, Split
+from intentclf.predict import load_predictor
+from intentclf.tfidf import TfidfPredictor, save_tfidf
+from tests.helpers import LABELS, make_split
+
+SELECTED = "tfidf-wordchar-logreg"
+TEXTS = [
+    "I LOST my card!",
+    "what's the exchange rate for \u20ac50?",
+    "crad delivrey is late",
+    "\u06a9\u0627\u0631\u0688 \u06a9\u06c1\u0627\u06ba \u06c1\u06d2",
+    "",
+]
+
+
+def fitted(kind: str = SELECTED, labels: list[str] = LABELS) -> Pipeline:
+    split = make_split(labels)
+    return BASELINES[kind].build(0.1).fit(split.texts, split.labels)
+
+
+@pytest.fixture
+def saved(tmp_path: Path) -> Path:
+    return save_tfidf(fitted(), LABELS, tmp_path / "model", SELECTED, threshold=0.6)
+
+
+@pytest.fixture
+def toy_banking77(monkeypatch: pytest.MonkeyPatch, synthetic_split: Split) -> Banking77:
+    test = Split([f"{text} thanks" for text in synthetic_split.texts], synthetic_split.labels)
+    data = Banking77(train=synthetic_split, test=test, label_names=LABELS)
+    monkeypatch.setattr(baseline, "load_banking77", lambda: data)
+    monkeypatch.setattr(evaluate, "load_banking77", lambda: data)
+    return data
+
+
+@pytest.mark.parametrize("labels", [LABELS, LABELS[:2]])
+@pytest.mark.parametrize("kind", ["tfidf-logreg", SELECTED])
+def test_saved_model_scores_exactly_like_the_fitted_one(
+    kind: str, labels: list[str], tmp_path: Path
+) -> None:
+    model = fitted(kind, labels)
+    predictor = load_predictor(save_tfidf(model, labels, tmp_path, kind, threshold=None))
+
+    assert isinstance(predictor, TfidfPredictor)
+    assert predictor.labels == labels
+    np.testing.assert_array_equal(predictor.predict_proba(TEXTS), model.predict_proba(TEXTS))
+    assert predictor.predict_proba([]).shape == (0, len(labels))
+
+
+def test_label_map_of_another_length_is_rejected(saved: Path) -> None:
+    (saved / "labels.json").write_text(json.dumps(LABELS[:2]), encoding="utf-8")
+    with pytest.raises(ValueError, match="label map has 2 entries but the model has 3 outputs"):
+        load_predictor(saved)
+
+
+def test_weights_that_need_pickle_are_refused(saved: Path) -> None:
+    np.savez(saved / "tfidf.npz", idf_word=np.array([{"any": "object"}], dtype=object))
+    with pytest.raises(ValueError, match="allow_pickle=False"):
+        load_predictor(saved)
+
+
+def test_models_without_a_score_per_intent_are_not_saved(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no scores between 0 and 1"):
+        save_tfidf(fitted("tfidf-wordchar-svm"), LABELS, tmp_path, "svm", None)
+    with pytest.raises(ValueError, match="did not see every intent"):
+        save_tfidf(fitted(labels=LABELS[:2]), LABELS, tmp_path, SELECTED, None)
+    with pytest.raises(SystemExit, match="no scores between 0 and 1"):
+        main(["baseline", "--model", "tfidf-wordchar-svm", "--save-dir", str(tmp_path)])
+    assert not list(tmp_path.iterdir())
+
+
+def test_evaluate_repeats_the_baseline_report_from_the_saved_folder(
+    toy_banking77: Banking77, tmp_path: Path
+) -> None:
+    config = TrainConfig(val_fraction=0.3, seed=1)
+    fresh = run_baseline(config, tmp_path / "fresh", SELECTED, save_dir=tmp_path / "model")
+    again = evaluate.evaluate_model(tmp_path / "model", tmp_path / "again")
+
+    for key in ("accuracy", "macro_f1", "rejection", "per_class", "most_confused"):
+        assert again[key] == fresh[key], key
+    chosen = next(r for r in fresh["rejection"]["rows"] if r["target_accuracy"] == 0.95)
+    threshold = load_predictor(tmp_path / "model").threshold
+    assert threshold == pytest.approx(chosen["threshold"], abs=1e-4)
+
+    toy_banking77.label_names = LABELS[::-1]
+    with pytest.raises(ValueError, match="does not match the BANKING77 label names"):
+        evaluate.evaluate_model(tmp_path / "model", tmp_path / "again")
+
+
+@pytest.mark.parametrize(
+    ("threshold", "used", "flagged"), [(None, 0.6, True), (0.0, 0.0, False), (0.9, 0.9, True)]
+)
+def test_api_uses_the_saved_threshold_unless_told_otherwise(
+    saved: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    threshold: float | None,
+    used: float,
+    flagged: bool,
+) -> None:
+    monkeypatch.delenv("INTENTCLF_THRESHOLD", raising=False)
+    with TestClient(create_app(saved, threshold)) as client:
+        assert client.get("/health").json() == {
+            "status": "ok",
+            "model": "model",
+            "num_intents": 3,
+            "threshold": used,
+        }
+        # Nothing in the message was seen in training, so no intent gets a high score.
+        body = client.post("/predict", json={"text": "zzz", "top_k": 1}).json()
+    assert body["intents"][0]["score"] < 0.6
+    assert body["needs_person"] is flagged
+
+
+def test_predict_needs_no_transformer_libraries(saved: Path) -> None:
+    code = (
+        "import sys\n"
+        "from intentclf.cli import main\n"
+        "main(sys.argv[1:])\n"
+        "loaded = {'torch', 'transformers', 'datasets'} & set(sys.modules)\n"
+        "sys.exit(f'imported {loaded}' if loaded else 0)\n"
+    )
+    args = ["predict", "--model-dir", str(saved), "--top-k", "1", "someone took my card", "zzz"]
+    done = subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    sure, top, unsure, _, flag = done.stdout.splitlines()
+    assert (sure, unsure) == ("someone took my card", "zzz")
+    assert top.endswith("  lost_or_stolen_card")
+    assert flag == "  below 0.600: send to a person"

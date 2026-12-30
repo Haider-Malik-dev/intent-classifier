@@ -1,10 +1,16 @@
+from __future__ import annotations
+
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from datasets import Dataset, load_dataset
 from sklearn.model_selection import train_test_split
-from transformers import PreTrainedTokenizerBase
+
+# The Hugging Face libraries are slow to import and a saved TF-IDF model needs neither.
+if TYPE_CHECKING:
+    from datasets import Dataset
+    from transformers import PreTrainedTokenizerBase
 
 DATASET_ID = "PolyAI/banking77"
 # Pinned commit (parquet files, no loading script) so reported numbers stay reproducible
@@ -30,6 +36,8 @@ class Banking77:
 
 
 def load_banking77() -> Banking77:
+    from datasets import load_dataset
+
     raw = load_dataset(DATASET_ID, revision=DATASET_REVISION)
     label_names = list(raw["train"].features["label"].names)
     return Banking77(
@@ -80,6 +88,8 @@ def load_label_map(directory: str | Path) -> list[str]:
 
 
 def tokenize_split(split: Split, tokenizer: PreTrainedTokenizerBase, max_length: int) -> Dataset:
+    from datasets import Dataset
+
     # No padding here: DataCollatorWithPadding pads each batch to its own longest
     # example, which matters on CPU because most queries are far shorter than max_length.
     ds = Dataset.from_dict({"text": split.texts, "label": split.labels})

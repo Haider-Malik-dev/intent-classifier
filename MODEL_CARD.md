@@ -4,7 +4,9 @@
 
 - Selected model: TF-IDF (word 1-2 grams and character 2-5 grams, sublinear TF) +
   multinomial logistic regression over 77 intents. It has the best validation macro-F1 of
-  the four models trained.
+  the four models trained. `intentclf baseline --model tfidf-wordchar-logreg --save-dir
+  <folder>` saves it with its rejection threshold as JSON and npz files, for `predict`,
+  `serve` and `evaluate`.
 - Also trained on the same split: the same model with word n-grams only; a linear SVM on
   the word + character features; and BERT-Tiny (`google/bert_uncased_L-2_H-128_A-2`, 4.4M
   parameters), fine-tuned end to end with `configs/bert-tiny.yaml`.
@@ -85,7 +87,9 @@ Low-confidence rejection for the model that was best on validation (word + char 
 regression): a threshold of 0.578 on the top probability, chosen on validation for 95%
 accuracy on the messages kept, routed 91.0% of test messages automatically with 95.3%
 accuracy and sent 9.0% to a person. Thresholds for 90%, 97% and 99% targets are in the
-README and in `reports/tfidf-wordchar-logreg/report.md`.
+README and in `reports/tfidf-wordchar-logreg/report.md`. A model saved with `--save-dir` carries
+the 95% threshold, and the API then sets `needs_person` on messages below it. These scores were
+measured before saving was added and have not been repeated from a saved copy.
 
 Metrics reported per run: accuracy, macro-F1, per-intent precision/recall/F1, a
 row-normalised confusion matrix, the 15 most confused intent pairs, the 10 most confused

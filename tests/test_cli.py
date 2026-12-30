@@ -43,6 +43,8 @@ def test_missing_model_folder_ends_with_one_line(args: list[str], tmp_path: Path
 
 def test_predict_prints_an_emoji_into_a_windows_pipe(monkeypatch: pytest.MonkeyPatch) -> None:
     class Predictor:
+        threshold = None
+
         def __init__(self, model_dir: str) -> None:
             pass
 
@@ -51,7 +53,7 @@ def test_predict_prints_an_emoji_into_a_windows_pipe(monkeypatch: pytest.MonkeyP
 
     text = "Where is my card? \U0001f621"
     pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
-    monkeypatch.setattr("intentclf.predict.IntentPredictor", Predictor)
+    monkeypatch.setattr("intentclf.predict.load_predictor", Predictor)
     monkeypatch.setattr("sys.stdout", pipe)
 
     main(["predict", text])
