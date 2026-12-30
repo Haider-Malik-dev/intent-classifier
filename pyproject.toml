@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "intentclf"
 version = "0.1.0"
-description = "Banking intent classification: fine-tuned DistilBERT vs. a TF-IDF baseline, served with FastAPI"
+description = "Sorts banking support messages into 77 intents: TF-IDF models compared with a fine-tuned BERT-Tiny"
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Haider Malik" }]

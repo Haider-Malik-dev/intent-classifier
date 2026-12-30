@@ -2,14 +2,15 @@
 
 ## Model
 
-- Architecture: `distilbert-base-uncased` (66M parameters) with the standard
-  sequence-classification head over 77 intents, fine-tuned end to end.
-- Reference baselines, all trained on the same split: TF-IDF (word 1-2 grams, sublinear TF)
-  + multinomial logistic regression; the same with character 2-5 grams added; and a linear
-  SVM on the word + character features.
-- Small transformer reference: BERT-Tiny (`google/bert_uncased_L-2_H-128_A-2`, 4.4M
-  parameters) fine-tuned with the same code, config `configs/bert-tiny.yaml`.
-- Code: this repository. Training config: `configs/distilbert.yaml`.
+- Selected model: TF-IDF (word 1-2 grams and character 2-5 grams, sublinear TF) +
+  multinomial logistic regression over 77 intents. It has the best validation macro-F1 of
+  the four models trained.
+- Also trained on the same split: the same model with word n-grams only; a linear SVM on
+  the word + character features; and BERT-Tiny (`google/bert_uncased_L-2_H-128_A-2`, 4.4M
+  parameters), fine-tuned end to end with `configs/bert-tiny.yaml`.
+- Not trained yet: `distilbert-base-uncased` (66M parameters) with the standard
+  sequence-classification head. The config is `configs/distilbert.yaml`.
+- Code: this repository.
 
 ## Intended use
 
@@ -43,7 +44,7 @@ CC BY 4.0, pinned to Hub commit `1846984`.
 
 ## Training setup
 
-From `configs/distilbert.yaml`:
+For the DistilBERT run, which has not been done yet, from `configs/distilbert.yaml`:
 
 | Setting | Value |
 |---|---|

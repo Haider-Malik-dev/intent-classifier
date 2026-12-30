@@ -1,12 +1,17 @@
 # intent-classifier
 
 Classifies banking customer-support messages into one of 77 intents
-(`card_arrival`, `lost_or_stolen_card`, `exchange_rate`, ...). The main model is
-`distilbert-base-uncased` fine-tuned on [BANKING77](https://huggingface.co/datasets/PolyAI/banking77).
-Three classical TF-IDF baselines and a small BERT-Tiny fine-tune are trained on exactly
-the same split, so everything can be compared like for like. Messages the model is
-unsure about can be handed to a person using a confidence threshold chosen on the
-validation split. The trained model is served with FastAPI.
+(`card_arrival`, `lost_or_stolen_card`, `exchange_rate`, ...), using the
+[BANKING77](https://huggingface.co/datasets/PolyAI/banking77) dataset. Three TF-IDF
+models and a small BERT-Tiny fine-tune are trained on exactly the same split, so they can
+be compared like for like. The one that scored best on validation, word and character
+TF-IDF with logistic regression, is the selected model and gets 90.9% of the test
+messages right. Messages it is unsure about can be handed to a person using a confidence
+threshold chosen on the validation split.
+
+There is also a config for fine-tuning DistilBERT. It is best run on a GPU and has not been
+trained yet. The FastAPI endpoint serves a fine-tuned transformer, so BERT-Tiny for now; the
+TF-IDF models are scored but not saved.
 
 ## Pipeline
 
@@ -15,7 +20,7 @@ flowchart LR
     A[BANKING77 train<br/>10,003 texts] -->|stratified 90/10, seed 42| B[train split]
     A --> C[validation split]
     T[BANKING77 test<br/>3,080 texts] --> E
-    B --> D1[DistilBERT fine-tune<br/>HF Trainer]
+    B --> D1[BERT-Tiny fine-tune<br/>HF Trainer]
     C -->|early stopping on macro-F1| D1
     B --> D2[TF-IDF baselines:<br/>LogReg, word+char LogReg, SVM]
     C -->|pick regularisation| D2
