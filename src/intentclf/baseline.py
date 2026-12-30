@@ -14,7 +14,7 @@ from sklearn.pipeline import FeatureUnion, Pipeline, make_pipeline
 from sklearn.svm import LinearSVC
 
 from intentclf.config import TrainConfig
-from intentclf.data import Split, load_banking77, train_val_split
+from intentclf.data import Split, load_banking77, repeated_texts, train_val_split
 from intentclf.evaluate import TRAIN_SUMMARY
 from intentclf.rejection import CHOSEN_TARGET, pick_threshold, rejection_analysis
 from intentclf.report import write_report
@@ -213,6 +213,8 @@ def run_baseline(
             },
             "val_macro_f1": round(fit.val_scores[fit.best], 4),
             "train_examples": len(train),
+            "val_texts_also_in_train": repeated_texts(train, val),
+            "test_texts_also_in_train": repeated_texts(train, data.test),
             "fit_time_s": round(fit_time, 1),
             "grid_size": len(fit.val_scores),
             "rejection": rejection,

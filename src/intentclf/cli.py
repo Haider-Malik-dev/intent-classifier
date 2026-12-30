@@ -53,6 +53,8 @@ def _baseline(args: argparse.Namespace) -> None:
         f"accuracy={metrics['accuracy']:.4f} macro_f1={metrics['macro_f1']:.4f} "
         f"fit_time={metrics['fit_time_s']}s -> {out}"
     )
+    repeats = [metrics[f"{part}_texts_also_in_train"] for part in ("val", "test")]
+    print("messages also in the training split: {} validation, {} test".format(*repeats))
     if args.save_dir:
         print(f"model saved to {args.save_dir}")
 

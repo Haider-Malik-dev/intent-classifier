@@ -46,7 +46,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 87 tests, no downloads, a few seconds
+pytest                               # 89 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 
@@ -318,6 +318,9 @@ more like `transfer_timing`. The word-only baseline's top pairs are the same fam
 - Saving the TF-IDF model was added after the runs above. The tests check it on made-up
   messages; I have not repeated the BANKING77 scores from a saved folder yet. The command for
   that is `intentclf evaluate --model-dir models/tfidf-wordchar-logreg`.
+- I never checked whether BANKING77 repeats messages across its training, validation and test
+  parts, which would flatter every model above. `baseline` now prints how many it finds and
+  writes them to `metrics.json`; the published runs are older than that.
 - No out-of-scope handling. Every message gets one of the 77 intents. The low-confidence
   threshold sends uncertain messages to a person, but it was only tested on in-scope
   messages. How it treats out-of-scope ones needs data such as CLINC150's out-of-scope

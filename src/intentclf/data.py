@@ -65,6 +65,15 @@ def train_val_split(
     return stratified_split(train, holdout=val_fraction, seed=seed)
 
 
+def repeated_texts(train: Split, held_out: Split) -> int:
+    """How many held-out messages are also in the training split, ignoring case and spacing.
+
+    A model can remember those, so a score on them says less about new messages.
+    """
+    seen = {" ".join(text.lower().split()) for text in train.texts}
+    return sum(" ".join(text.lower().split()) in seen for text in held_out.texts)
+
+
 def label_maps(label_names: list[str]) -> tuple[dict[int, str], dict[str, int]]:
     if len(set(label_names)) != len(label_names):
         raise ValueError("label names must be unique")

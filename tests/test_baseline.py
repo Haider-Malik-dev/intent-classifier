@@ -1,10 +1,13 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from intentclf.baseline import BASELINES, build_baseline, fit_baseline, predict_with_confidence
-from intentclf.cli import BASELINE_NAMES
-from intentclf.data import Split, train_val_split
+from intentclf.cli import BASELINE_NAMES, main
+from intentclf.data import Banking77, Split, repeated_texts, train_val_split
 from intentclf.metrics import classification_metrics
+from tests.helpers import LABELS
 
 
 def test_baseline_learns_separable_toy_data(synthetic_split: Split) -> None:
@@ -55,6 +58,25 @@ def test_predict_with_confidence_matches_predict(synthetic_split: Split, kind: s
     assert conf.shape == (3,)
     if hasattr(model, "predict_proba"):
         assert np.all((conf > 0) & (conf <= 1))
+
+
+def test_repeated_texts_ignore_case_and_spacing() -> None:
+    train = Split(["Where is my card?", "I lost my card"], [0, 2])
+    held_out = Split(["where is  my card? ", "I lost my cards", "I lost my card"], [0, 2, 2])
+    assert repeated_texts(train, held_out) == 2
+
+
+def test_baseline_reports_messages_that_repeat_across_the_splits(
+    synthetic_split: Split,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    # The test set repeats every training message, so all but the 7 held out for validation count.
+    data = Banking77(train=synthetic_split, test=synthetic_split, label_names=LABELS)
+    monkeypatch.setattr("intentclf.baseline.load_banking77", lambda: data)
+    main(["baseline", "--out", str(tmp_path)])
+    assert "also in the training split: 0 validation, 56 test" in capsys.readouterr().out
 
 
 def test_cli_choices_match_registered_baselines() -> None:
