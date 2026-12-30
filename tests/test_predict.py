@@ -43,6 +43,17 @@ def test_long_input_is_truncated(predictor: IntentPredictor) -> None:
     assert len(scores) == 1
 
 
+def test_missing_folder_is_not_looked_up_on_the_hub(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def from_pretrained(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a path that does not exist reached from_pretrained")
+
+    monkeypatch.setattr("intentclf.predict.AutoTokenizer.from_pretrained", from_pretrained)
+    with pytest.raises(FileNotFoundError, match="no model folder at"):
+        IntentPredictor(tmp_path / "bert-tny")
+
+
 def test_label_map_mismatch_is_rejected(tmp_path: Path) -> None:
     model_dir = build_tiny_model(tmp_path / "model")
     (model_dir / "labels.json").write_text(json.dumps(["only_one"]), encoding="utf-8")

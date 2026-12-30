@@ -5,6 +5,7 @@ import numpy as np
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from intentclf.config import require_model_dir
 from intentclf.data import load_label_map
 
 
@@ -18,7 +19,8 @@ class IntentPredictor:
     """Loads a fine-tuned model directory once and scores texts against its intents."""
 
     def __init__(self, model_dir: str | Path, device: str = "cpu") -> None:
-        self.model_dir = Path(model_dir)
+        # Transformers takes a path that is not a folder for a Hub name and goes online for it.
+        self.model_dir = require_model_dir(model_dir)
         self.device = torch.device(device)
         # The saved tokenizer carries model_max_length from training, so truncation
         # here matches what the model saw during fine-tuning.

@@ -4,7 +4,14 @@ import logging
 import sys
 from pathlib import Path
 
-from intentclf.config import DEFAULT_MODEL_DIR, TrainConfig, confidence_threshold, load_config
+from intentclf.config import (
+    DEFAULT_MODEL_DIR,
+    ModelNotFoundError,
+    TrainConfig,
+    confidence_threshold,
+    load_config,
+    require_model_dir,
+)
 
 # torch/transformers are imported inside the handlers so `intentclf --help` stays instant.
 # Kept in sync with intentclf.baseline.BASELINES (a test checks this) for the same reason:
@@ -62,6 +69,7 @@ def _serve(args: argparse.Namespace) -> None:
 
     from intentclf.api import create_app
 
+    require_model_dir(args.model_dir)
     uvicorn.run(create_app(args.model_dir, args.threshold), host=args.host, port=args.port)
 
 
@@ -115,7 +123,10 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("intentclf").setLevel(logging.INFO)
     args = build_parser().parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except ModelNotFoundError as error:
+        sys.exit(f"intentclf {args.command}: {error}")
 
 
 if __name__ == "__main__":

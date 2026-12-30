@@ -7,6 +7,10 @@ import yaml
 DEFAULT_MODEL_DIR = "models/distilbert-banking77"
 
 
+class ModelNotFoundError(FileNotFoundError):
+    """There is no model folder at the given path."""
+
+
 @dataclass
 class TrainConfig:
     model_name: str = "distilbert-base-uncased"
@@ -49,6 +53,13 @@ def confidence_threshold(value: str | float) -> float:
     if not 0.0 <= threshold <= 1.0:
         raise ValueError(f"the confidence threshold must be between 0 and 1, got {value}")
     return threshold
+
+
+def require_model_dir(path: str | Path) -> Path:
+    path = Path(path)
+    if not path.is_dir():
+        raise ModelNotFoundError(f"no model folder at {path}; train a model or check --model-dir")
+    return path
 
 
 def load_config(path: str | Path) -> TrainConfig:
