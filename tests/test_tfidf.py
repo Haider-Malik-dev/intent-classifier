@@ -117,11 +117,17 @@ def test_evaluate_repeats_the_baseline_report_from_the_saved_folder(
     fresh = run_baseline(config, tmp_path / "fresh", SELECTED, save_dir=tmp_path / "model")
     again = evaluate.evaluate_model(tmp_path / "model", tmp_path / "again")
 
-    for key in ("accuracy", "macro_f1", "rejection", "per_class", "most_confused"):
+    same = ("accuracy", "macro_f1", "rejection", "calibration", "per_class", "most_confused")
+    for key in same:
         assert again[key] == fresh[key], key
     chosen = next(r for r in fresh["rejection"]["rows"] if r["target_accuracy"] == 0.95)
     threshold = load_predictor(tmp_path / "model").threshold
     assert threshold == pytest.approx(chosen["threshold"], abs=1e-4)
+
+    report = (tmp_path / "again" / "report.md").read_text(encoding="utf-8")
+    assert "## Scores against accuracy" in report
+    svm = run_baseline(config, tmp_path / "svm", "tfidf-wordchar-svm")
+    assert "calibration" not in svm
 
     toy_banking77.label_names = LABELS[::-1]
     with pytest.raises(ValueError, match="does not match the BANKING77 label names"):

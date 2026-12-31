@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 
+from intentclf.calibration import calibration
 from intentclf.data import Banking77, Split, load_banking77, train_val_split
 from intentclf.predict import load_predictor
 from intentclf.rejection import rejection_analysis
@@ -28,7 +29,12 @@ def evaluate_model(
     elapsed = time.perf_counter() - start
     test_pred = probs.argmax(axis=1)
 
-    extra: dict[str, Any] = {"inference_time_s": round(elapsed, 1)}
+    test_correct = test_pred == np.asarray(data.test.labels)
+
+    extra: dict[str, Any] = {
+        "inference_time_s": round(elapsed, 1),
+        "calibration": calibration(probs.max(axis=1), test_correct),
+    }
     val = validation_split_for(model_dir, data)
     if val is not None:
         # The rejection threshold is picked on the same validation split the checkpoint
@@ -38,7 +44,7 @@ def evaluate_model(
             val_probs.max(axis=1),
             val_probs.argmax(axis=1) == np.asarray(val.labels),
             probs.max(axis=1),
-            test_pred == np.asarray(data.test.labels),
+            test_correct,
             score_name="top softmax probability",
         )
 

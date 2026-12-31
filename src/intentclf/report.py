@@ -108,6 +108,8 @@ def _markdown(metrics: dict[str, Any]) -> str:
     ]
     if "rejection" in metrics:
         lines += ["", *_rejection_markdown(metrics["rejection"])]
+    if "calibration" in metrics:
+        lines += ["", *_calibration_markdown(metrics["calibration"])]
     lines += [
         "",
         "## Per-class results (worst F1 first)",
@@ -147,6 +149,25 @@ def _rejection_markdown(rejection: dict[str, Any]) -> list[str]:
         columns = ("threshold", "val_coverage", "val_accuracy", "test_coverage", "test_accuracy")
         cells = [_fmt(row[c]) for c in columns]
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _calibration_markdown(calibration: dict[str, Any]) -> list[str]:
+    lines = [
+        "## Scores against accuracy",
+        "",
+        "Test messages by their top score. If a score can be read as the chance of being right, "
+        "the last two columns agree. Average gap, weighted by messages (expected calibration "
+        f"error): {calibration['expected_calibration_error']:.3f}.",
+        "",
+        "| Top score | Messages | Mean score | Accuracy |",
+        "|---|---:|---:|---:|",
+    ]
+    lines += [
+        f"| {row['from']:.1f} to {row['to']:.1f} | {row['messages']} | "
+        f"{row['mean_score']:.3f} | {row['accuracy']:.3f} |"
+        for row in calibration["bands"]
+    ]
     return lines
 
 

@@ -13,6 +13,7 @@ from sklearn.metrics import f1_score
 from sklearn.pipeline import FeatureUnion, Pipeline, make_pipeline
 from sklearn.svm import LinearSVC
 
+from intentclf.calibration import calibration
 from intentclf.config import TrainConfig
 from intentclf.data import Split, load_banking77, repeated_texts, train_val_split
 from intentclf.evaluate import TRAIN_SUMMARY
@@ -188,11 +189,12 @@ def run_baseline(
         path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     test_pred, test_conf = predict_with_confidence(fit.model, data.test.texts)
+    test_correct = test_pred == np.asarray(data.test.labels)
     rejection = rejection_analysis(
         val_conf,
         val_correct,
         test_conf,
-        test_pred == np.asarray(data.test.labels),
+        test_correct,
         score_name="top softmax probability"
         if hasattr(fit.model, "predict_proba")
         else "top decision-function value",
@@ -218,5 +220,11 @@ def run_baseline(
             "fit_time_s": round(fit_time, 1),
             "grid_size": len(fit.val_scores),
             "rejection": rejection,
+            # A decision value of an SVM is not a chance, so there is nothing to compare.
+            **(
+                {"calibration": calibration(test_conf, test_correct)}
+                if spec.has_probabilities
+                else {}
+            ),
         },
     )
