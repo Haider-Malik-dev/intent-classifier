@@ -14,7 +14,9 @@
   },
   "val_macro_f1": 0.8815,
   "train_examples": 9002,
-  "fit_time_s": 121.9,
+  "val_texts_also_in_train": 1,
+  "test_texts_also_in_train": 6,
+  "fit_time_s": 128.8,
   "grid_size": 4,
   "rejection": {
     "score": "top softmax probability",
@@ -59,6 +61,81 @@
         "val_accuracy": 0.9909,
         "test_coverage": 0.5487,
         "test_accuracy": 0.9917
+      }
+    ]
+  },
+  "calibration": {
+    "expected_calibration_error": 0.0392,
+    "bands": [
+      {
+        "from": 0.0,
+        "to": 0.1,
+        "messages": 5,
+        "mean_score": 0.0784,
+        "accuracy": 0.2
+      },
+      {
+        "from": 0.1,
+        "to": 0.2,
+        "messages": 48,
+        "mean_score": 0.1568,
+        "accuracy": 0.2292
+      },
+      {
+        "from": 0.2,
+        "to": 0.3,
+        "messages": 67,
+        "mean_score": 0.2551,
+        "accuracy": 0.4478
+      },
+      {
+        "from": 0.3,
+        "to": 0.4,
+        "messages": 94,
+        "mean_score": 0.3549,
+        "accuracy": 0.5426
+      },
+      {
+        "from": 0.4,
+        "to": 0.5,
+        "messages": 118,
+        "mean_score": 0.4496,
+        "accuracy": 0.5
+      },
+      {
+        "from": 0.5,
+        "to": 0.6,
+        "messages": 123,
+        "mean_score": 0.5486,
+        "accuracy": 0.6748
+      },
+      {
+        "from": 0.6,
+        "to": 0.7,
+        "messages": 161,
+        "mean_score": 0.6535,
+        "accuracy": 0.7702
+      },
+      {
+        "from": 0.7,
+        "to": 0.8,
+        "messages": 183,
+        "mean_score": 0.7561,
+        "accuracy": 0.8033
+      },
+      {
+        "from": 0.8,
+        "to": 0.9,
+        "messages": 305,
+        "mean_score": 0.8565,
+        "accuracy": 0.9279
+      },
+      {
+        "from": 0.9,
+        "to": 1.0,
+        "messages": 1976,
+        "mean_score": 0.9781,
+        "accuracy": 0.9858
       }
     ]
   },

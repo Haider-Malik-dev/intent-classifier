@@ -88,8 +88,12 @@ regression): a threshold of 0.578 on the top probability, chosen on validation f
 accuracy on the messages kept, routed 91.0% of test messages automatically with 95.3%
 accuracy and sent 9.0% to a person. Thresholds for 90%, 97% and 99% targets are in the
 README and in `reports/tfidf-wordchar-logreg/report.md`. A model saved with `--save-dir` carries
-the 95% threshold, and the API then sets `needs_person` on messages below it. These scores were
-measured before saving was added and have not been repeated from a saved copy.
+the 95% threshold, and the API then sets `needs_person` on messages below it. A saved copy was
+evaluated too and gave the same scores.
+
+On the test set the scores of that model are close to the share of right answers: the expected
+calibration error over ten bands is 0.010 (0.039 for the word-only model, not measured for
+BERT-Tiny). 6 of the 3,080 test messages also occur in the training split.
 
 Metrics reported per run: accuracy, macro-F1, per-intent precision/recall/F1, a
 row-normalised confusion matrix, the 15 most confused intent pairs, the 10 most confused
@@ -102,10 +106,10 @@ primary metric because it weights all 77 intents equally.
 - No out-of-scope detection. A message about the weather still gets a banking intent. The
   low-confidence threshold was tuned and tested on in-scope messages only; it is not
   evidence that off-topic messages would be caught.
-- Softmax scores are not calibrated. A score of 0.9 does not mean the model is right
-  90% of the time. The rejection threshold gets around this by being chosen for a target
-  accuracy on validation; anything that shows scores to people or compares them across
-  models should calibrate first (e.g. temperature scaling on the validation split).
+- Scores match accuracy for the selected model on in-scope test messages only. For a message
+  about something else, or for a fine-tuned transformer, a score of 0.9 may not mean 90%. Check
+  the "Scores against accuracy" table of a model before showing its scores to people or
+  comparing them across models.
 - Several intents are close paraphrases of each other by definition (for example
   `card_arrival` vs `card_delivery_estimate`, or the pending/failed transfer and top-up
   intents). For the best baseline the most confused pairs are `top_up_failed` /

@@ -36,6 +36,23 @@ Confidence is the top softmax probability. Each threshold is the lowest one at w
 | 0.97 | 0.776 | 0.827 | 0.971 | 0.839 | 0.973 |
 | 0.99 | 0.974 | 0.590 | 0.992 | 0.587 | 0.992 |
 
+## Scores against accuracy
+
+Test messages by their top score. If a score can be read as the chance of being right, the last two columns agree. Average gap, weighted by messages (expected calibration error): 0.010.
+
+| Top score | Messages | Mean score | Accuracy |
+|---|---:|---:|---:|
+| 0.0 to 0.1 | 1 | 0.086 | 0.000 |
+| 0.1 to 0.2 | 11 | 0.178 | 0.182 |
+| 0.2 to 0.3 | 33 | 0.250 | 0.333 |
+| 0.3 to 0.4 | 70 | 0.352 | 0.357 |
+| 0.4 to 0.5 | 75 | 0.460 | 0.493 |
+| 0.5 to 0.6 | 110 | 0.548 | 0.627 |
+| 0.6 to 0.7 | 108 | 0.651 | 0.704 |
+| 0.7 to 0.8 | 132 | 0.754 | 0.750 |
+| 0.8 to 0.9 | 234 | 0.856 | 0.889 |
+| 0.9 to 1.0 | 2306 | 0.984 | 0.985 |
+
 ## Per-class results (worst F1 first)
 
 | Intent | Precision | Recall | F1 | Support |

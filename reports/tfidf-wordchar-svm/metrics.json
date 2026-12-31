@@ -14,7 +14,9 @@
   },
   "val_macro_f1": 0.8954,
   "train_examples": 9002,
-  "fit_time_s": 42.9,
+  "val_texts_also_in_train": 1,
+  "test_texts_also_in_train": 6,
+  "fit_time_s": 41.4,
   "grid_size": 4,
   "rejection": {
     "score": "top decision-function value",

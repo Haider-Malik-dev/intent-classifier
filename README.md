@@ -46,7 +46,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 89 tests, no downloads, a few seconds
+pytest                               # 122 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 
@@ -95,9 +95,10 @@ A training run writes to `output_dir`:
 - `train_summary.json`: config, validation scores, epochs completed, wall time, hardware
 
 `evaluate` (and `baseline`) write `metrics.json` (accuracy, macro-F1, per-class scores,
-the 15 most confused intent pairs, a low-confidence rejection table), `report.md` (the
-same as tables), `confused_pairs.md` (the 10 intent pairs mixed up most, counting both
-directions, with example test messages) and a row-normalised `confusion_matrix.png`.
+the 15 most confused intent pairs, a low-confidence rejection table, scores against
+accuracy), `report.md` (the same as tables), `confused_pairs.md` (the 10 intent pairs mixed
+up most, counting both directions, with example test messages) and a row-normalised
+`confusion_matrix.png`.
 Without `--out`, `evaluate` writes to `reports/<model>`, for example `reports/bert-tiny`
 for `models/bert-tiny-banking77`. It rebuilds the validation split from the model's
 `train_summary.json` to pick the rejection thresholds; without that file it skips the
@@ -166,9 +167,9 @@ so the times are rough.
 
 | Model | Train data | Val macro-F1 | Test accuracy | Test macro-F1 | Time |
 |---|---|---:|---:|---:|---|
-| TF-IDF word 1-2 grams + logistic regression, alpha = 0.01 | 9,002 | 0.8815 | 0.8886 | 0.8889 | 121.9 s for 4 fits (alpha search) |
-| TF-IDF word 1-2 + char 2-5 grams + logistic regression, alpha = 0.01 | 9,002 | 0.9007 | 0.9088 | 0.9089 | 215.2 s for 4 fits (alpha search) |
-| TF-IDF word 1-2 + char 2-5 grams + linear SVM, C = 1 | 9,002 | 0.8954 | 0.9117 | 0.9118 | 42.9 s for 4 fits (C search) |
+| TF-IDF word 1-2 grams + logistic regression, alpha = 0.01 | 9,002 | 0.8815 | 0.8886 | 0.8889 | 128.8 s for 4 fits (alpha search) |
+| TF-IDF word 1-2 + char 2-5 grams + logistic regression, alpha = 0.01 | 9,002 | 0.9007 | 0.9088 | 0.9089 | 213.6 s for 4 fits (alpha search) |
+| TF-IDF word 1-2 + char 2-5 grams + linear SVM, C = 1 | 9,002 | 0.8954 | 0.9117 | 0.9118 | 41.4 s for 4 fits (C search) |
 | BERT-Tiny (`configs/bert-tiny.yaml`) | 9,002, 20 epochs | 0.8997 | 0.9026 | 0.9025 | 712.2 s training |
 | BERT-Tiny smoke run (`configs/smoke.yaml`) | 1,800, 1 epoch | 0.0796 | 0.1091 | 0.0844 | 5.8 s training |
 | DistilBERT (`configs/distilbert.yaml`) | 9,002 | not run | not run | not run | see hardware note |
@@ -197,8 +198,15 @@ between the word-only and word + char baselines (300 test errors). It is a 2-lay
 not a stand-in for DistilBERT, which still needs a GPU run. The smoke run only proves
 that train, evaluate, predict and serve work end to end.
 
-An earlier run of the word-only baseline took 91 s for the same four fits, with the same
-scores; the difference from 121.9 s here is load from other programs, not the code.
+The three TF-IDF rows come from a second run, which gave the same scores as the first. The
+word-only fits have taken between 91 and 129 s on this laptop; the difference is load from
+other programs, not the code. The selected model was also saved, loaded again and scored with
+`intentclf evaluate --model-dir models/tfidf-wordchar-logreg`. Accuracy, macro-F1, every
+per-intent score and the rejection table came out the same as before saving.
+
+BANKING77 hardly repeats itself. Ignoring case and spacing, 6 of the 3,080 test messages and
+1 of the 1,001 validation messages are also in the training split, so remembering them can add
+at most 0.2 points to a test score. `baseline` prints both counts.
 
 ### Low-confidence rejection
 
@@ -228,6 +236,23 @@ baseline keeps 86.2% of test messages at 94.9% accuracy, and BERT-Tiny keeps 88.
 This only measures uncertainty between the 77 known intents. BANKING77 has no
 out-of-scope messages, so it says nothing about how the threshold treats a message about
 something else entirely.
+
+### What a score is worth
+
+For the selected model, a score can be read as the chance of being right, as long as the
+message belongs to one of the 77 intents. Test messages by their top score:
+
+| Top score | Messages | Mean score | Accuracy |
+|---|---:|---:|---:|
+| below 0.5 | 190 | 0.366 | 0.395 |
+| 0.5 to 0.7 | 218 | 0.599 | 0.665 |
+| 0.7 to 0.9 | 366 | 0.820 | 0.839 |
+| 0.9 to 1.0 | 2,306 | 0.984 | 0.985 |
+
+Over ten bands the average gap between score and accuracy, weighted by messages (expected
+calibration error), is 0.010. For the word-only model it is 0.039: in all ten bands it is
+right more often than it claims. The ten bands are in `report.md` of each model. BERT-Tiny was
+scored before this was added, so it has no figure yet.
 
 ### Error analysis
 
@@ -286,7 +311,7 @@ more like `transfer_timing`. The word-only baseline's top pairs are the same fam
   "verified" and "verifying", or a typo, as unrelated features. Character 2-5 grams
   inside word boundaries share most of their features, which suits short, informal
   messages. The cost is a much larger feature space and slower logistic regression fits
-  (215.2 s against 121.9 s for the four fits). `min_df=2` drops n-grams seen in only one
+  (213.6 s against 128.8 s for the four fits). `min_df=2` drops n-grams seen in only one
   training message.
 - **Rejection threshold set for a target accuracy on validation.** Instead of calibrating
   the probabilities and picking a round number like 0.5, the threshold is the lowest
@@ -322,12 +347,6 @@ more like `transfer_timing`. The word-only baseline's top pairs are the same fam
   are from a single seed and a single validation split; reporting mean and spread over
   3-5 seeds would be the next step. The gaps among the two word + char models and
   BERT-Tiny are 9 to 28 test messages, small enough that another seed could reorder them.
-- Saving the TF-IDF model was added after the runs above. The tests check it on made-up
-  messages; I have not repeated the BANKING77 scores from a saved folder yet. The command for
-  that is `intentclf evaluate --model-dir models/tfidf-wordchar-logreg`.
-- I never checked whether BANKING77 repeats messages across its training, validation and test
-  parts, which would flatter every model above. `baseline` now prints how many it finds and
-  writes them to `metrics.json`; the published runs are older than that.
 - No out-of-scope handling. Every message gets one of the 77 intents. The low-confidence
   threshold sends uncertain messages to a person, but it was only tested on in-scope
   messages. How it treats out-of-scope ones needs data such as CLINC150's out-of-scope
@@ -335,10 +354,8 @@ more like `transfer_timing`. The word-only baseline's top pairs are the same fam
 - The rejection threshold is picked on 1,001 validation messages, so it moves with the
   split. It held up on the test set here, but should be re-checked on real traffic, where
   messages are messier than BANKING77.
-- Scores are raw softmax outputs and are not calibrated. The rejection threshold doesn't
-  need calibration because it is chosen for a target accuracy, but the scores the API
-  returns should not be read as the probability of being right. Temperature scaling on
-  the validation split would fix that.
+- Scores were compared with accuracy on BANKING77 messages only, and not yet for a fine-tuned
+  transformer. Look at the table in `report.md` of a model before showing its scores to people.
 - The API scores one text per request and has no auth or rate limiting. For CPU serving,
   exporting to ONNX and quantising would cut latency; batching concurrent requests would
   raise throughput.
@@ -358,6 +375,7 @@ src/intentclf/
   evaluate.py       test-set evaluation of a saved model
   baseline.py       TF-IDF baselines: word / word+char logistic regression, linear SVM
   tfidf.py          saves a TF-IDF model as JSON + npz and loads it again
+  calibration.py    how closely the scores match the share of right answers
   rejection.py      confidence thresholds picked on validation, coverage vs accuracy
   metrics.py        accuracy, macro-F1, most-confused pairs
   report.py         metrics.json, report.md, confused_pairs.md, confusion matrix plot
