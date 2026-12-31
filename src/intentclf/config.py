@@ -11,6 +11,14 @@ class ModelNotFoundError(FileNotFoundError):
     """There is no model folder at the given path."""
 
 
+class BadModelError(ValueError):
+    """The folder is there, but it does not hold a model that can be used."""
+
+
+class ConfigError(ValueError):
+    """The config file is missing or cannot be used."""
+
+
 @dataclass
 class TrainConfig:
     model_name: str = "distilbert-base-uncased"
@@ -29,10 +37,16 @@ class TrainConfig:
 
     def __post_init__(self) -> None:
         # PyYAML implements YAML 1.1, where "2e-5" (no decimal point) is a string, not a float.
-        self.learning_rate = float(self.learning_rate)
-        self.weight_decay = float(self.weight_decay)
-        self.warmup_ratio = float(self.warmup_ratio)
-        self.val_fraction = float(self.val_fraction)
+        for name in ("learning_rate", "weight_decay", "warmup_ratio", "val_fraction"):
+            try:
+                setattr(self, name, float(getattr(self, name)))
+            except (TypeError, ValueError):
+                raise ValueError(f"{name} must be a number") from None
+        for name in ("max_length", "epochs", "batch_size", "early_stopping_patience", "seed"):
+            if type(getattr(self, name)) is not int:
+                raise ValueError(f"{name} must be a whole number")
+        if type(self.subset_size) not in (int, type(None)):
+            raise ValueError("subset_size must be a whole number")
 
         if not 0.0 < self.val_fraction < 1.0:
             raise ValueError(f"val_fraction must be in (0, 1), got {self.val_fraction}")
@@ -63,14 +77,23 @@ def require_model_dir(path: str | Path) -> Path:
 
 
 def load_config(path: str | Path) -> TrainConfig:
-    with open(path, encoding="utf-8") as f:
-        raw = yaml.safe_load(f) or {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = yaml.safe_load(f) or {}
+    except OSError as error:
+        raise ConfigError(f"cannot read the config {path}: {error.strerror}") from error
+    except (yaml.YAMLError, UnicodeDecodeError) as error:
+        reason = " ".join(str(error).split())
+        raise ConfigError(f"{path} is not valid YAML: {reason}") from error
     if not isinstance(raw, dict):
-        raise ValueError(f"{path} must contain a YAML mapping")
+        raise ConfigError(f"{path} must contain a YAML mapping")
 
     # Fail loudly on typos like "learning_rat" instead of silently using the default.
     known = {f.name for f in fields(TrainConfig)}
-    unknown = sorted(set(raw) - known)
+    unknown = sorted(map(str, set(raw) - known))
     if unknown:
-        raise ValueError(f"Unknown keys in {path}: {unknown}")
-    return TrainConfig(**raw)
+        raise ConfigError(f"Unknown keys in {path}: {unknown}")
+    try:
+        return TrainConfig(**raw)
+    except (TypeError, ValueError) as error:
+        raise ConfigError(f"{path}: {error}") from error

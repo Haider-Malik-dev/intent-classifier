@@ -3,11 +3,12 @@ from pathlib import Path
 
 import numpy as np
 
-from intentclf.config import require_model_dir
+from intentclf.config import BadModelError, require_model_dir
 from intentclf.data import load_label_map
 
 # Marks a folder written by intentclf.tfidf. Any other folder is a fine-tuned transformer.
 TFIDF_FILE = "tfidf.json"
+TRANSFORMER_FILE = "config.json"
 
 
 @dataclass(frozen=True)
@@ -39,11 +40,20 @@ class Predictor:
 
 def load_predictor(model_dir: str | Path) -> Predictor:
     """Open a model folder with the class that wrote it."""
-    if (require_model_dir(model_dir) / TFIDF_FILE).exists():
-        from intentclf.tfidf import TfidfPredictor
-
-        return TfidfPredictor(model_dir)
-    return IntentPredictor(model_dir)
+    folder = require_model_dir(model_dir)
+    if (folder / TFIDF_FILE).exists():
+        from intentclf.tfidf import TfidfPredictor as Saved
+    elif (folder / TRANSFORMER_FILE).exists():
+        Saved = IntentPredictor
+    else:
+        raise BadModelError(f"{folder} has neither {TFIDF_FILE} nor {TRANSFORMER_FILE} in it")
+    try:
+        return Saved(folder)
+    except ImportError:  # PyTorch is not installed, which says nothing about the folder
+        raise
+    except Exception as error:  # a file that is missing or cut short can raise anything
+        reason = " ".join(str(error).split())
+        raise BadModelError(f"cannot use the model in {folder}: {reason}") from error
 
 
 def needs_person(scores: list[IntentScore], threshold: float | None) -> bool | None:

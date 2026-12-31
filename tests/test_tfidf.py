@@ -73,6 +73,33 @@ def test_weights_that_need_pickle_are_refused(saved: Path) -> None:
         load_predictor(saved)
 
 
+@pytest.mark.parametrize("command", [["predict", "hi"], ["serve", "--port", "0"], ["evaluate"]])
+@pytest.mark.parametrize(
+    ("file", "content"),
+    [
+        ("tfidf.json", b"{"),
+        ("tfidf.json", b"{}"),
+        ("tfidf.npz", b"PK"),
+        ("labels.json", b'"card_arrival"'),
+        ("labels.json", None),
+        ("tfidf.json", None),
+    ],
+)
+def test_a_damaged_model_folder_ends_with_one_line(
+    saved: Path, command: list[str], file: str, content: bytes | None
+) -> None:
+    if content is None:
+        (saved / file).unlink()
+    else:
+        (saved / file).write_bytes(content)
+    with pytest.raises(SystemExit) as stopped:
+        main([*command, "--model-dir", str(saved)])
+    message = str(stopped.value)
+    assert message.startswith(f"intentclf {command[0]}: ")
+    assert str(saved) in message
+    assert "\n" not in message
+
+
 def test_models_without_a_score_per_intent_are_not_saved(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no scores between 0 and 1"):
         save_tfidf(fitted("tfidf-wordchar-svm"), LABELS, tmp_path, "svm", None)

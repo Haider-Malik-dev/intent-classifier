@@ -6,11 +6,12 @@ from pathlib import Path
 
 from intentclf.config import (
     DEFAULT_MODEL_DIR,
+    BadModelError,
+    ConfigError,
     ModelNotFoundError,
     TrainConfig,
     confidence_threshold,
     load_config,
-    require_model_dir,
 )
 
 # torch/transformers are imported inside the handlers so `intentclf --help` stays instant.
@@ -77,9 +78,11 @@ def _serve(args: argparse.Namespace) -> None:
     import uvicorn
 
     from intentclf.api import create_app
+    from intentclf.predict import load_predictor
 
-    require_model_dir(args.model_dir)
-    uvicorn.run(create_app(args.model_dir, args.threshold), host=args.host, port=args.port)
+    # Loaded here and not at startup, where uvicorn would answer a bad folder with a traceback.
+    predictor = load_predictor(args.model_dir)
+    uvicorn.run(create_app(predictor, args.threshold), host=args.host, port=args.port)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -136,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     try:
         args.func(args)
-    except ModelNotFoundError as error:
+    except (ModelNotFoundError, BadModelError, ConfigError) as error:
         sys.exit(f"intentclf {args.command}: {error}")
 
 

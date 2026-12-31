@@ -31,14 +31,18 @@ class PredictResponse(BaseModel):
     needs_person: bool | None
 
 
-def create_app(model_dir: str | Path | None = None, threshold: float | None = None) -> FastAPI:
+def create_app(
+    model: str | Path | Predictor | None = None, threshold: float | None = None
+) -> FastAPI:
+    """The service for a model folder, or for a model that is already loaded."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Load once per process; reloading weights per request would dominate latency.
-        path = model_dir or os.environ.get(MODEL_DIR_ENV, DEFAULT_MODEL_DIR)
+        source = model or os.environ.get(MODEL_DIR_ENV, DEFAULT_MODEL_DIR)
         limit = os.environ.get(THRESHOLD_ENV) if threshold is None else threshold
         given = None if limit in (None, "") else confidence_threshold(limit)
-        app.state.predictor = load_predictor(path)
+        app.state.predictor = source if isinstance(source, Predictor) else load_predictor(source)
         app.state.threshold = app.state.predictor.threshold if given is None else given
         yield
 

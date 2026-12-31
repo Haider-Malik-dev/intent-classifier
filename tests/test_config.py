@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from intentclf.cli import main
 from intentclf.config import TrainConfig, load_config
 
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
@@ -37,6 +38,29 @@ def test_unknown_key_is_rejected(tmp_path: Path) -> None:
 def test_invalid_values_are_rejected(tmp_path: Path, body: str) -> None:
     with pytest.raises(ValueError):
         load_config(write_yaml(tmp_path, body))
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ("epochs: many\n", "epochs must be a whole number"),
+        ("val_fraction: ten\n", "val_fraction must be a number"),
+        ("epochs: [\n", "not valid YAML"),
+        ("- epochs\n", "must contain a YAML mapping"),
+        ("1: 2\n", "Unknown keys"),
+        (None, "cannot read the config"),
+    ],
+)
+def test_a_bad_config_ends_the_command_with_one_line(
+    tmp_path: Path, body: str | None, reason: str
+) -> None:
+    path = tmp_path / "config.yaml" if body is None else write_yaml(tmp_path, body)
+    with pytest.raises(SystemExit, match=reason) as stopped:
+        main(["baseline", "--config", str(path)])
+    message = str(stopped.value)
+    assert message.startswith("intentclf baseline: ")
+    assert str(path) in message
+    assert "\n" not in message
 
 
 def test_empty_file_gives_defaults(tmp_path: Path) -> None:
