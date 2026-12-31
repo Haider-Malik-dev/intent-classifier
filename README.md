@@ -62,6 +62,13 @@ intentclf evaluate --model-dir models/smoke-bert-tiny --out reports/smoke-bert-t
 intentclf predict --model-dir models/smoke-bert-tiny "I still haven't received my card"
 ```
 
+`predict` also takes a whole list. `--file` reads one message per line (`-` for stdin), and
+`--json` prints one object per message with the same fields as the API below, plus the text:
+
+```bash
+intentclf predict --model-dir models/tfidf-wordchar-logreg --file inbox.txt --json > intents.jsonl
+```
+
 The first run downloads the dataset (about 1 MB) and the model weights into the
 Hugging Face cache.
 

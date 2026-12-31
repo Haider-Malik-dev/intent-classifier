@@ -167,3 +167,42 @@ def test_predict_needs_no_transformer_libraries(saved: Path) -> None:
     assert (sure, unsure) == ("someone took my card", "zzz")
     assert top.endswith("  lost_or_stolen_card")
     assert flag == "  below 0.600: send to a person"
+
+
+def test_predict_reads_a_file_and_writes_json_lines(
+    saved: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = tmp_path / "messages.txt"
+    file.write_bytes(b"\xef\xbb\xbfsomeone took my card\r\n\r\n  zzz \r\n")
+    main(["predict", "--model-dir", str(saved), "--file", str(file), "--json", "--top-k", "1"])
+    out, err = capsys.readouterr()
+    sure, unsure = (json.loads(line) for line in out.splitlines())
+    assert (sure["text"], unsure["text"]) == ("someone took my card", "zzz")
+    assert sure["intents"][0]["intent"] == "lost_or_stolen_card"
+    assert (sure["needs_person"], unsure["needs_person"]) == (False, True)
+    assert err == "2 messages, 1 for a person\n"
+
+
+def test_predict_reads_a_pipe_as_utf8(saved: Path) -> None:
+    text = "کارڈ کہاں ہے"
+    done = subprocess.run(
+        [sys.executable, "-m", "intentclf.cli", "predict", "--model-dir", saved, "--file", "-"],
+        input=text.encode(),
+        capture_output=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode().splitlines()[0] == text
+
+
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        ([], "either messages or --file"),
+        (["hi", "--file", "x.txt"], "either messages or --file"),
+        ([" "], "no message"),
+        (["--file", "missing.txt"], "cannot read missing.txt"),
+    ],
+)
+def test_predict_without_a_message_says_so(saved: Path, args: list[str], reason: str) -> None:
+    with pytest.raises(SystemExit, match=reason):
+        main(["predict", "--model-dir", str(saved), *args])

@@ -60,18 +60,49 @@ def _baseline(args: argparse.Namespace) -> None:
         print(f"model saved to {args.save_dir}")
 
 
+def _messages(args: argparse.Namespace) -> list[str]:
+    """The messages from the command line, or one per line from a file or stdin."""
+    if bool(args.texts) == bool(args.file):
+        sys.exit("intentclf predict: give either messages or --file")
+    if args.texts:
+        texts = args.texts
+    else:
+        try:
+            raw = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
+            # Excel and Notepad put an invisible mark in front of the first message.
+            texts = raw.decode("utf-8-sig").splitlines()
+        except OSError as error:
+            sys.exit(f"intentclf predict: cannot read {args.file}: {error.strerror}")
+        except UnicodeDecodeError:
+            sys.exit(f"intentclf predict: {args.file} is not UTF-8 text")
+    messages = [text.strip() for text in texts if text.strip()]
+    if not messages:
+        sys.exit("intentclf predict: there is no message to classify")
+    return messages
+
+
 def _predict(args: argparse.Namespace) -> None:
     from intentclf.predict import load_predictor, needs_person
 
+    messages = _messages(args)
     predictor = load_predictor(args.model_dir)
     threshold = predictor.threshold if args.threshold is None else args.threshold
-    results = predictor.predict(args.texts, top_k=args.top_k)
-    for text, scores in zip(args.texts, results, strict=True):
+    handed_over = 0
+    for text, scores in zip(messages, predictor.predict(messages, top_k=args.top_k), strict=True):
+        flag = needs_person(scores, threshold)
+        handed_over += bool(flag)
+        if args.json:
+            row = {"text": text, "intents": [vars(s) for s in scores], "needs_person": flag}
+            print(json.dumps(row, ensure_ascii=False))
+            continue
         print(text)
         for s in scores:
             print(f"  {s.score:.3f}  {s.intent}")
-        if needs_person(scores, threshold):
+        if flag:
             print(f"  below {threshold:.3f}: send to a person")
+    if args.file:
+        count = "no threshold set" if threshold is None else f"{handed_over} for a person"
+        print(f"{len(messages)} messages, {count}", file=sys.stderr)
 
 
 def _serve(args: argparse.Namespace) -> None:
@@ -116,7 +147,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=_baseline)
 
     p = sub.add_parser("predict", help="top-k intents for one or more texts")
-    p.add_argument("texts", nargs="+")
+    p.add_argument("texts", nargs="*", help="messages, each one in quotes")
+    p.add_argument("--file", help="read one message per line from this file, or - for stdin")
+    p.add_argument("--json", action="store_true", help="print one JSON object per message")
     p.add_argument("--model-dir", default=DEFAULT_MODEL_DIR)
     p.add_argument("--top-k", type=int, default=3)
     p.add_argument("--threshold", type=confidence_threshold, help=threshold_help)
