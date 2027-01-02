@@ -208,11 +208,12 @@ def test_predict_needs_no_transformer_libraries(saved: Path) -> None:
     assert flag == "  below 0.600: send to a person"
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
 def test_predict_reads_a_file_and_writes_json_lines(
-    saved: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    saved: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], encoding: str
 ) -> None:
     file = tmp_path / "messages.txt"
-    file.write_bytes(b"\xef\xbb\xbfsomeone took my card\r\n\r\n  zzz \r\n")
+    file.write_bytes("someone took my card\r\n\r\n  zzz \r\n".encode(encoding))
     main(["predict", "--model-dir", str(saved), "--file", str(file), "--json", "--top-k", "1"])
     out, err = capsys.readouterr()
     sure, unsure = (json.loads(line) for line in out.splitlines())
@@ -245,3 +246,12 @@ def test_predict_reads_a_pipe_as_utf8(saved: Path) -> None:
 def test_predict_without_a_message_says_so(saved: Path, args: list[str], reason: str) -> None:
     with pytest.raises(SystemExit, match=reason):
         main(["predict", "--model-dir", str(saved), *args])
+
+
+@pytest.mark.parametrize("number", ["0", "-5"])
+def test_predict_refuses_to_show_no_intents(
+    saved: Path, capsys: pytest.CaptureFixture[str], number: str
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["predict", "--model-dir", str(saved), "--top-k", number, "hi"])
+    assert f"--top-k: must be at least 1, got {number}" in capsys.readouterr().err

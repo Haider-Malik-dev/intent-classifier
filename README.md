@@ -46,7 +46,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 127 tests, no downloads, a few seconds
+pytest                               # 131 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 
@@ -62,8 +62,9 @@ intentclf evaluate --model-dir models/smoke-bert-tiny --out reports/smoke-bert-t
 intentclf predict --model-dir models/smoke-bert-tiny "I still haven't received my card"
 ```
 
-`predict` also takes a whole list. `--file` reads one message per line (`-` for stdin), and
-`--json` prints one object per message with the same fields as the API below, plus the text:
+`predict` also takes a whole list. `--file` reads one message per line (`-` for stdin) from text
+in UTF-8, or in the UTF-16 that `>` writes in Windows PowerShell. `--json` prints one object per
+message with the same fields as the API below, plus the text:
 
 ```bash
 intentclf predict --model-dir models/tfidf-wordchar-logreg --file inbox.txt --json > intents.jsonl

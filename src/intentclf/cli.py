@@ -1,4 +1,5 @@
 import argparse
+import codecs
 import json
 import logging
 import sys
@@ -71,16 +72,25 @@ def _messages(args: argparse.Namespace) -> list[str]:
     else:
         try:
             raw = sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes()
-            # Excel and Notepad put an invisible mark in front of the first message.
-            texts = raw.decode("utf-8-sig").splitlines()
+            # Excel and Notepad put an invisible mark in front of the first message. Behind the
+            # other mark is UTF-16, which is what `>` writes in Windows PowerShell.
+            marked = raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+            texts = raw.decode("utf-16" if marked else "utf-8-sig").splitlines()
         except OSError as error:
             sys.exit(f"intentclf predict: cannot read {args.file}: {error.strerror}")
         except UnicodeDecodeError:
-            sys.exit(f"intentclf predict: {args.file} is not UTF-8 text")
+            sys.exit(f"intentclf predict: {args.file} is not UTF-8 or UTF-16 text")
     messages = [text.strip() for text in texts if text.strip()]
     if not messages:
         sys.exit("intentclf predict: there is no message to classify")
     return messages
+
+
+def at_least_one(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+    return number
 
 
 def _predict(args: argparse.Namespace) -> None:
@@ -153,7 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--file", help="read one message per line from this file, or - for stdin")
     p.add_argument("--json", action="store_true", help="print one JSON object per message")
     p.add_argument("--model-dir", default=DEFAULT_MODEL_DIR)
-    p.add_argument("--top-k", type=int, default=3)
+    p.add_argument("--top-k", type=at_least_one, default=3, help="intents per message")
     p.add_argument("--threshold", type=confidence_threshold, help=threshold_help)
     p.set_defaults(func=_predict)
 
