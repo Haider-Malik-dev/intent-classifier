@@ -20,6 +20,10 @@ class ConfigError(ValueError):
     """The config file is missing or cannot be used."""
 
 
+class DatasetError(RuntimeError):
+    """BANKING77 is not in the cache and cannot be fetched."""
+
+
 class OutputError(OSError):
     """Results cannot be written to the given folder."""
 

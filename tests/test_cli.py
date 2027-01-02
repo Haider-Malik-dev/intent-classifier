@@ -1,5 +1,7 @@
 import io
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -38,6 +40,28 @@ def test_missing_model_folder_ends_with_one_line(args: list[str], tmp_path: Path
         main([*args, "--model-dir", str(tmp_path / "bert-tny")])
     message = str(stopped.value)
     assert message.startswith(f"intentclf {args[0]}: no model folder at ")
+    assert "\n" not in message
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ConnectionError("Couldn't reach 'PolyAI/banking77' on the Hub (LocalEntryNotFoundError)"),
+        ValueError("Couldn't find cache for PolyAI/banking77\nfor config 'default'"),
+    ],
+)
+def test_no_network_for_the_dataset_ends_with_one_line(
+    error: Exception, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def load_dataset(*args: object, **kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(load_dataset=load_dataset))
+    with pytest.raises(SystemExit) as stopped:
+        main(["baseline", "--out", str(tmp_path / "report")])
+    message = str(stopped.value)
+    assert message.startswith("intentclf baseline: cannot load PolyAI/banking77: Couldn't ")
+    assert message.endswith("The first run needs a network connection")
     assert "\n" not in message
 
 

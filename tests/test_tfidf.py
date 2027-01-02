@@ -132,6 +132,8 @@ def test_evaluate_repeats_the_baseline_report_from_the_saved_folder(
     toy_banking77.label_names = LABELS[::-1]
     with pytest.raises(ValueError, match="does not match the BANKING77 label names"):
         evaluate.evaluate_model(tmp_path / "model", tmp_path / "again")
+    with pytest.raises(SystemExit, match="^intentclf evaluate: .*label map does not match"):
+        main(["evaluate", "--model-dir", str(tmp_path / "model"), "--out", str(tmp_path / "again")])
 
 
 @pytest.mark.parametrize("option", ["--out", "--save-dir"])

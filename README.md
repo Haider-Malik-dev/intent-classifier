@@ -46,7 +46,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-pytest                               # 125 tests, no downloads, a few seconds
+pytest                               # 127 tests, no downloads, a few seconds
 ruff check . && ruff format --check .
 ```
 

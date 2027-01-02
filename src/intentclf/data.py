@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 from sklearn.model_selection import train_test_split
 
+from intentclf.config import DatasetError
+
 # The Hugging Face libraries are slow to import and a saved TF-IDF model needs neither.
 if TYPE_CHECKING:
     from datasets import Dataset
@@ -38,7 +40,14 @@ class Banking77:
 def load_banking77() -> Banking77:
     from datasets import load_dataset
 
-    raw = load_dataset(DATASET_ID, revision=DATASET_REVISION)
+    try:
+        raw = load_dataset(DATASET_ID, revision=DATASET_REVISION)
+    # No network, a Hub that does not answer, and a cache that was asked for and is empty.
+    except (OSError, ValueError) as error:
+        reason = " ".join(str(error).split())
+        raise DatasetError(
+            f"cannot load {DATASET_ID}: {reason}. The first run needs a network connection"
+        ) from error
     label_names = list(raw["train"].features["label"].names)
     return Banking77(
         train=Split(list(raw["train"]["text"]), list(raw["train"]["label"])),

@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from intentclf.calibration import calibration
-from intentclf.config import require_writable_dir
+from intentclf.config import BadModelError, require_writable_dir
 from intentclf.data import Banking77, Split, load_banking77, train_val_split
 from intentclf.predict import load_predictor
 from intentclf.rejection import rejection_analysis
@@ -24,7 +24,7 @@ def evaluate_model(
     # Label ids are positions in the dataset's ClassLabel list; a model trained against a
     # different ordering would score near zero without any error, so check up front.
     if predictor.labels != data.label_names:
-        raise ValueError(f"{model_dir}: label map does not match the BANKING77 label names")
+        raise BadModelError(f"{model_dir}: label map does not match the BANKING77 label names")
 
     start = time.perf_counter()
     probs = predictor.predict_proba(data.test.texts, batch_size=batch_size)
