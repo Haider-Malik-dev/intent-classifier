@@ -234,9 +234,27 @@ other rows are there to pick a different trade-off. At the same 95% target the w
 baseline keeps 86.2% of test messages at 94.9% accuracy, and BERT-Tiny keeps 88.8% at
 95.1% (threshold 0.8665), so the better classifier also hands fewer messages to people.
 
-This only measures uncertainty between the 77 known intents. BANKING77 has no
-out-of-scope messages, so it says nothing about how the threshold treats a message about
-something else entirely.
+This only measures uncertainty between the 77 known intents, since BANKING77 has no
+messages about anything else. So I put texts from two other collections through the saved
+model with `predict --file`. None of them should get an intent:
+
+| Texts that are not for a bank | Number | Given an intent at 0.578 | at 0.776 | at 0.974 |
+|---|---:|---:|---:|---:|
+| Sentences from news and encyclopedias | 500 | 4.4% | 1.0% | 0.0% |
+| Text messages about a parcel | 1,138 | 21.4% | 10.2% | 0.8% |
+| Text messages about a phone plan | 1,287 | 7.1% | 2.6% | 0.3% |
+| "Hi mum, I broke my phone" | 51 | 39.2% | 17.6% | 2.0% |
+
+The threshold stops what is far from banking and misses what sounds like it. Most of the
+parcel texts that got through went to `card_delivery_estimate` and `card_arrival`, or to
+`edit_personal_details` when they asked for an address, and 17 of the 20 about a broken phone
+to `lost_or_stolen_phone`. If such messages reach the same inbox, a threshold that only
+aims at accuracy on banking messages is too low.
+
+The sentences are the English development and test transcripts of
+[FLEURS](https://huggingface.co/datasets/google/fleurs), and the messages come from a
+[collection of reported scams](https://github.com/reportsmishing/Smishing-Dataset-IMC25), one
+per wording. Both are CC BY 4.0.
 
 ### What a score is worth
 
@@ -348,10 +366,10 @@ more like `transfer_timing`. The word-only baseline's top pairs are the same fam
   are from a single seed and a single validation split; reporting mean and spread over
   3-5 seeds would be the next step. The gaps among the two word + char models and
   BERT-Tiny are 9 to 28 test messages, small enough that another seed could reorder them.
-- No out-of-scope handling. Every message gets one of the 77 intents. The low-confidence
-  threshold sends uncertain messages to a person, but it was only tested on in-scope
-  messages. How it treats out-of-scope ones needs data such as CLINC150's out-of-scope
-  split; an explicit out-of-scope class may work better.
+- No out-of-scope handling. Every message gets one of the 77 intents, and the low-confidence
+  threshold lets a fifth of the messages about parcels through (see above). It was picked on
+  banking messages only. Customers' own off-topic questions, as in CLINC150's out-of-scope
+  split, were not tried; an explicit out-of-scope class may work better.
 - The rejection threshold is picked on 1,001 validation messages, so it moves with the
   split. It held up on the test set here, but should be re-checked on real traffic, where
   messages are messier than BANKING77.
