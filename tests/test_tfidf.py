@@ -134,6 +134,37 @@ def test_evaluate_repeats_the_baseline_report_from_the_saved_folder(
         evaluate.evaluate_model(tmp_path / "model", tmp_path / "again")
 
 
+@pytest.mark.parametrize("option", ["--out", "--save-dir"])
+def test_a_folder_that_cannot_be_written_to_stops_the_run_before_the_fits(
+    option: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, toy_banking77: Banking77
+) -> None:
+    def fit_baseline(*args: object) -> None:
+        raise AssertionError("the fits take minutes and their result would be lost")
+
+    monkeypatch.setattr(baseline, "fit_baseline", fit_baseline)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "notes.txt").write_text("mine", encoding="utf-8")
+    for taken in ("notes.txt", "notes.txt/model"):
+        with pytest.raises(
+            SystemExit, match="intentclf baseline: cannot write to notes"
+        ) as stopped:
+            main(["baseline", option, taken])
+        assert "\n" not in str(stopped.value)
+    assert (tmp_path / "notes.txt").read_text(encoding="utf-8") == "mine"
+
+
+def test_evaluate_checks_the_report_folder_first(
+    saved: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def load_banking77() -> None:
+        raise AssertionError("the report folder was not checked first")
+
+    monkeypatch.setattr(evaluate, "load_banking77", load_banking77)
+    (tmp_path / "report").write_text("mine", encoding="utf-8")
+    with pytest.raises(SystemExit, match="intentclf evaluate: cannot write to"):
+        main(["evaluate", "--model-dir", str(saved), "--out", str(tmp_path / "report")])
+
+
 @pytest.mark.parametrize(
     ("threshold", "used", "flagged"), [(None, 0.6, True), (0.0, 0.0, False), (0.9, 0.9, True)]
 )

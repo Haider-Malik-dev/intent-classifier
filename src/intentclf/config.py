@@ -1,3 +1,4 @@
+import tempfile
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,10 @@ class BadModelError(ValueError):
 
 class ConfigError(ValueError):
     """The config file is missing or cannot be used."""
+
+
+class OutputError(OSError):
+    """Results cannot be written to the given folder."""
 
 
 @dataclass
@@ -73,6 +78,20 @@ def require_model_dir(path: str | Path) -> Path:
     path = Path(path)
     if not path.is_dir():
         raise ModelNotFoundError(f"no model folder at {path}; train a model or check --model-dir")
+    return path
+
+
+def require_writable_dir(path: str | Path) -> Path:
+    """Create the folder a long run will write to, and try it out before the run starts."""
+    path = Path(path)
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=path):
+            pass
+    except FileExistsError as error:
+        raise OutputError(f"cannot write to {path}: it is a file, not a folder") from error
+    except OSError as error:
+        raise OutputError(f"cannot write to {path}: {error.strerror}") from error
     return path
 
 

@@ -14,7 +14,7 @@ from sklearn.pipeline import FeatureUnion, Pipeline, make_pipeline
 from sklearn.svm import LinearSVC
 
 from intentclf.calibration import calibration
-from intentclf.config import TrainConfig
+from intentclf.config import TrainConfig, require_writable_dir
 from intentclf.data import Split, load_banking77, repeated_texts, train_val_split
 from intentclf.evaluate import TRAIN_SUMMARY
 from intentclf.rejection import CHOSEN_TARGET, pick_threshold, rejection_analysis
@@ -159,6 +159,9 @@ def run_baseline(
 ) -> dict[str, Any]:
     """Fit, pick on validation, report on the test set and, with `save_dir`, keep the model."""
     spec = BASELINES[kind]
+    report_dir = require_writable_dir(report_dir or spec.report_dir)
+    if save_dir is not None:
+        require_writable_dir(save_dir)
     # Same seed, validation fraction and subset as the transformer run, so both models
     # see exactly the same training examples.
     data = load_banking77()
@@ -203,7 +206,7 @@ def run_baseline(
         data.test.labels,
         test_pred.tolist(),
         data.label_names,
-        report_dir or spec.report_dir,
+        report_dir,
         model_name=spec.name,
         texts=data.test.texts,
         extra={

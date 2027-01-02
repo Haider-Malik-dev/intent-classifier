@@ -17,7 +17,7 @@ from transformers import (
     set_seed,
 )
 
-from intentclf.config import TrainConfig
+from intentclf.config import TrainConfig, require_writable_dir
 from intentclf.data import (
     Split,
     label_maps,
@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 def train(config: TrainConfig) -> dict[str, Any]:
+    require_writable_dir(config.output_dir)
     data = load_banking77()
     train_split, val_split = train_val_split(
         data.train, config.val_fraction, config.seed, config.subset_size

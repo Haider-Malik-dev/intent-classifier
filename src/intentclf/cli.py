@@ -9,6 +9,7 @@ from intentclf.config import (
     BadModelError,
     ConfigError,
     ModelNotFoundError,
+    OutputError,
     TrainConfig,
     confidence_threshold,
     load_config,
@@ -172,7 +173,7 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     try:
         args.func(args)
-    except (ModelNotFoundError, BadModelError, ConfigError) as error:
+    except (ModelNotFoundError, BadModelError, ConfigError, OutputError) as error:
         sys.exit(f"intentclf {args.command}: {error}")
 
 
